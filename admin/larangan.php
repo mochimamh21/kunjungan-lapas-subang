@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../config.php';
-wajib_login_petugas();
+wajib_login_petugas('sanksi');
 pastikan_tabel_sanksi($conn);
 
 const LAMA_SANKSI = ['1 week' => '1 minggu', '2 weeks' => '2 minggu', '1 month' => '1 bulan', '3 months' => '3 bulan', '6 months' => '6 bulan', '1 year' => '1 tahun'];

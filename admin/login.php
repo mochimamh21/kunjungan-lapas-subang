@@ -10,6 +10,7 @@ if (petugas_login()) {
 if ((int)$conn->query('SELECT COUNT(*) FROM petugas')->fetch_row()[0] === 0) {
     redirect('setup-admin.php');
 }
+pastikan_kolom_petugas($conn);
 
 $ip = $_SERVER['REMOTE_ADDR'] ?? '';
 $pesan = '';
@@ -23,24 +24,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pesan = 'Terlalu banyak percobaan gagal. Coba lagi dalam ' . JENDELA_GAGAL_MENIT . ' menit.';
     } else {
         $username = strtolower(trim($_POST['username'] ?? ''));
-        $stmt = $conn->prepare('SELECT id, nama, password_hash FROM petugas WHERE username = ?');
+        $stmt = $conn->prepare('SELECT id, nama, password_hash, peran, aktif FROM petugas WHERE username = ?');
         $stmt->bind_param('s', $username);
         $stmt->execute();
         $petugas = $stmt->get_result()->fetch_assoc();
-        if ($petugas && password_verify($_POST['password'] ?? '', $petugas['password_hash'])) {
+        $cocok = $petugas && password_verify($_POST['password'] ?? '', $petugas['password_hash']);
+        if ($cocok && !(int)$petugas['aktif']) {
+            $pesan = 'Akun ini sudah dinonaktifkan. Hubungi Super Admin.';
+        } elseif ($cocok) {
             session_regenerate_id(true);
             $_SESSION['petugas_id'] = (int)$petugas['id'];
             $_SESSION['petugas_nama'] = $petugas['nama'];
+            $_SESSION['petugas_peran'] = $petugas['peran'];
             $_SESSION['petugas_aktif'] = time();
             $stmt = $conn->prepare('DELETE FROM login_gagal WHERE ip = ?');
             $stmt->bind_param('s', $ip);
             $stmt->execute();
             redirect('index.php');
+        } else {
+            $stmt = $conn->prepare('INSERT INTO login_gagal (ip) VALUES (?)');
+            $stmt->bind_param('s', $ip);
+            $stmt->execute();
+            $pesan = 'Username atau password salah.';
         }
-        $stmt = $conn->prepare('INSERT INTO login_gagal (ip) VALUES (?)');
-        $stmt->bind_param('s', $ip);
-        $stmt->execute();
-        $pesan = 'Username atau password salah.';
     }
 }
 
@@ -59,7 +65,7 @@ $input = 'w-full h-11 px-3 rounded-lg border border-outline-variant focus:outlin
       <span class="text-label-sm text-on-surface-variant uppercase">Lapas Kelas IIA Subang</span>
     </div>
   </div>
-  <?php if ($flash): ?><div class="rounded-lg bg-[#ECFDF5] text-[#065F46] p-3"><?= e($flash[1]) ?></div><?php endif; ?>
+  <?php if ($flash): ?><div class="rounded-lg p-3 <?= $flash[0] === 'sukses' ? 'bg-[#ECFDF5] text-[#065F46]' : 'bg-error-container/50 text-on-error-container' ?>"><?= e($flash[1]) ?></div><?php endif; ?>
   <?php if ($pesan): ?><div class="rounded-lg bg-error-container/50 text-on-error-container p-3" role="alert"><?= e($pesan) ?></div><?php endif; ?>
   <label class="block"><span class="block text-label-lg text-primary mb-1">Username</span><input name="username" required autocomplete="username" autofocus class="<?= $input ?>"></label>
   <label class="block"><span class="block text-label-lg text-primary mb-1">Password</span><input type="password" name="password" required autocomplete="current-password" class="<?= $input ?>"></label>

@@ -1,12 +1,14 @@
 <?php
-// Variabel: $judul_halaman, $menu_aktif ('dashboard' | 'wbp' | 'jadwal')
+// Variabel: $judul_halaman, $menu_aktif (kunci dari $menu di bawah, atau 'akun')
 $menu = [
-    'dashboard' => ['Dashboard', 'index.php', 'dashboard'],
-    'wbp' => ['Data WBP', 'wbp.php', 'person_search'],
-    'jadwal' => ['Pengaturan Jadwal', 'jadwal.php', 'calendar_month'],
-    'larangan' => ['Sanksi WBP', 'larangan.php', 'gavel'],
-    'pengaturan' => ['Logo', 'pengaturan.php', 'image'],
+    'dashboard' => ['Dashboard', 'index.php', 'dashboard', 'dashboard'],
+    'wbp' => ['Data WBP', 'wbp.php', 'person_search', 'wbp'],
+    'jadwal' => ['Pengaturan Jadwal', 'jadwal.php', 'calendar_month', 'tutup_jadwal'],
+    'larangan' => ['Sanksi WBP', 'larangan.php', 'gavel', 'sanksi'],
+    'pengaturan' => ['Logo', 'pengaturan.php', 'image', 'logo'],
+    'user' => ['Kelola User', 'user.php', 'manage_accounts', 'user'],
 ];
+$menu = array_filter($menu, fn($m) => boleh_akses($m[3]));
 $flash = flash();
 require __DIR__ . '/head.php';
 ?>
@@ -21,7 +23,11 @@ require __DIR__ . '/head.php';
       </span>
     </a>
     <div class="flex items-center gap-2 shrink-0">
-      <span class="hidden sm:inline text-body-sm text-on-primary-container"><?= e($_SESSION['petugas_nama'] ?? '') ?></span>
+      <a href="akun.php" class="hidden sm:flex flex-col items-end leading-tight px-2 py-1 rounded-lg hover:bg-white/10 <?= ($menu_aktif ?? '') === 'akun' ? 'bg-white/10' : '' ?>" title="Akun Saya / ganti password">
+        <span class="text-body-sm font-semibold"><?= e($_SESSION['petugas_nama'] ?? '') ?></span>
+        <span class="text-label-sm text-secondary-fixed"><?= e($_SESSION['petugas_peran'] ?? '') ?></span>
+      </a>
+      <a href="akun.php" class="sm:hidden inline-flex items-center h-9 px-2 rounded-lg bg-white/10" aria-label="Akun Saya"><span class="material-symbols-outlined text-[18px]">account_circle</span></a>
       <a href="../index.php" target="_blank" class="hidden sm:inline-flex items-center gap-1 h-9 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-label-md"><span class="material-symbols-outlined text-[18px]">open_in_new</span>Situs</a>
       <form method="post" action="logout.php">
         <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
@@ -30,7 +36,7 @@ require __DIR__ . '/head.php';
     </div>
   </div>
   <nav class="max-w-7xl mx-auto px-4 md:px-margin flex gap-1 overflow-x-auto">
-    <?php foreach ($menu as $kunci => [$label, $href, $ikon]): ?>
+    <?php foreach ($menu as $kunci => [$label, $href, $ikon, $fitur]): ?>
       <a href="<?= $href ?>" class="shrink-0 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-t-lg text-label-lg <?= $kunci === ($menu_aktif ?? '') ? 'bg-background text-primary font-bold' : 'text-on-primary-container hover:text-white' ?>">
         <span class="material-symbols-outlined text-[18px]"><?= $ikon ?></span><?= $label ?>
       </a>

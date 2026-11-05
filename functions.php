@@ -263,13 +263,65 @@ function petugas_login() {
 }
 
 const BATAS_IDLE_PETUGAS = 4 * 3600;
+const PERAN = ['Super Admin', 'Admin', 'Petugas Loket'];
+const AKSES_PERAN = [
+    'dashboard' => PERAN,
+    'wbp' => ['Super Admin', 'Admin'],
+    'sanksi' => ['Super Admin', 'Admin'],
+    'tutup_jadwal' => ['Super Admin', 'Admin'],
+    'hari_layanan' => ['Super Admin'],
+    'logo' => ['Super Admin'],
+    'user' => ['Super Admin'],
+];
 
-function wajib_login_petugas() {
+// Database lama belum punya kolom peran/aktif: tambahkan, dan jadikan akun yang sudah ada Super Admin.
+function pastikan_kolom_petugas($conn) {
+    if ($conn->query("SHOW COLUMNS FROM petugas LIKE 'peran'")->num_rows === 0) {
+        $conn->query("ALTER TABLE petugas
+            ADD peran ENUM('Super Admin', 'Admin', 'Petugas Loket') NOT NULL DEFAULT 'Petugas Loket',
+            ADD aktif TINYINT NOT NULL DEFAULT 1");
+        $conn->query("UPDATE petugas SET peran = 'Super Admin'");
+    }
+}
+
+function boleh_akses($fitur) {
+    return in_array($_SESSION['petugas_peran'] ?? '', AKSES_PERAN[$fitur] ?? [], true);
+}
+
+function keluar_petugas() {
+    unset($_SESSION['petugas_id'], $_SESSION['petugas_nama'], $_SESSION['petugas_peran'], $_SESSION['petugas_aktif']);
+}
+
+function wajib_login_petugas($fitur = 'dashboard') {
+    global $conn;
     if (!petugas_login() || time() - ($_SESSION['petugas_aktif'] ?? 0) > BATAS_IDLE_PETUGAS) {
-        unset($_SESSION['petugas_id'], $_SESSION['petugas_nama']);
+        keluar_petugas();
         redirect('login.php');
     }
+    // Dibaca ulang tiap permintaan agar penonaktifan atau perubahan peran langsung berlaku.
+    pastikan_kolom_petugas($conn);
+    $stmt = $conn->prepare('SELECT nama, peran, aktif FROM petugas WHERE id = ?');
+    $stmt->bind_param('i', $_SESSION['petugas_id']);
+    $stmt->execute();
+    $akun = $stmt->get_result()->fetch_assoc();
+    if (!$akun || !(int)$akun['aktif']) {
+        keluar_petugas();
+        flash('Akun Anda sudah dinonaktifkan. Hubungi Super Admin.', 'gagal');
+        redirect('login.php');
+    }
+    $_SESSION['petugas_nama'] = $akun['nama'];
+    $_SESSION['petugas_peran'] = $akun['peran'];
     $_SESSION['petugas_aktif'] = time();
+    if (!boleh_akses($fitur)) {
+        flash('Peran ' . $akun['peran'] . ' tidak memiliki akses ke menu tersebut.', 'gagal');
+        redirect('index.php');
+    }
+}
+
+function validasi_password_baru($password, $ulang) {
+    if (strlen($password) < 10) return 'Password minimal 10 karakter.';
+    if ($password !== $ulang) return 'Konfirmasi password tidak sama.';
+    return null;
 }
 
 function wajib_post_csrf() {

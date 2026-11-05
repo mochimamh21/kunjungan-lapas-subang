@@ -22,8 +22,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($password !== ($_POST['password2'] ?? '')) {
         $pesan = 'Konfirmasi password tidak sama.';
     } else {
+        pastikan_kolom_petugas($conn);
         $hash = password_hash($password, PASSWORD_DEFAULT);
-        $stmt = $conn->prepare('INSERT INTO petugas (username, nama, password_hash) VALUES (?, ?, ?)');
+        $stmt = $conn->prepare("INSERT INTO petugas (username, nama, password_hash, peran) VALUES (?, ?, ?, 'Super Admin')");
         $stmt->bind_param('sss', $username, $nama, $hash);
         $stmt->execute();
         flash('Akun petugas pertama berhasil dibuat. Silakan login.');

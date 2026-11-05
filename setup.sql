@@ -9,6 +9,8 @@ CREATE TABLE IF NOT EXISTS petugas (
     username VARCHAR(50) NOT NULL UNIQUE,
     nama VARCHAR(100) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
+    peran ENUM('Super Admin', 'Admin', 'Petugas Loket') NOT NULL DEFAULT 'Petugas Loket',
+    aktif TINYINT NOT NULL DEFAULT 1,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

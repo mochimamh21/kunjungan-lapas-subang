@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../config.php';
-wajib_login_petugas();
+wajib_login_petugas('wbp');
 
 const KOLOM_CSV = ['nama_wbp', 'bin_binti', 'kategori', 'blok', 'status', 'alasan_status'];
 

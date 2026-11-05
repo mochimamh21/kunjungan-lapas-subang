@@ -1,9 +1,13 @@
 <?php
 require_once __DIR__ . '/../config.php';
-wajib_login_petugas();
+wajib_login_petugas('tutup_jadwal');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     wajib_post_csrf();
+    if (($_POST['aksi'] ?? '') === 'hari' && !boleh_akses('hari_layanan')) {
+        flash('Hanya Super Admin yang dapat mengubah hari layanan rutin.', 'gagal');
+        redirect('jadwal.php');
+    }
     if (($_POST['aksi'] ?? '') === 'hari') {
         $baru = [];
         foreach (array_keys(HARI_LAYANAN_BAWAAN) as $i => $grup) {
@@ -90,9 +94,9 @@ $input = 'h-10 px-3 rounded-lg border border-outline-variant bg-white w-full mt-
   <div class="flex flex-col md:flex-row md:items-start justify-between gap-3 mb-4">
     <div>
       <h2 class="text-title-lg font-bold text-primary flex items-center gap-2"><span class="material-symbols-outlined">calendar_month</span>Hari Layanan Rutin</h2>
-      <p class="text-body-sm text-on-surface-variant">Centang hari yang bisa dipilih pengunjung di kalender. Berlaku setiap minggu.</p>
+      <p class="text-body-sm text-on-surface-variant"><?= boleh_akses('hari_layanan') ? 'Centang hari yang bisa dipilih pengunjung di kalender. Berlaku setiap minggu.' : 'Hanya Super Admin yang dapat mengubah hari layanan rutin.' ?></p>
     </div>
-    <button class="h-10 px-5 rounded-lg bg-primary text-white font-bold shrink-0">Simpan Hari Layanan</button>
+    <?php if (boleh_akses('hari_layanan')): ?><button class="h-10 px-5 rounded-lg bg-primary text-white font-bold shrink-0">Simpan Hari Layanan</button><?php endif; ?>
   </div>
   <div class="space-y-3">
     <?php foreach (array_keys(HARI_LAYANAN_BAWAAN) as $i => $grup): [$ikon, $ket] = $keterangan_grup[$grup]; ?>
@@ -104,7 +108,7 @@ $input = 'h-10 px-3 rounded-lg border border-outline-variant bg-white w-full mt-
         <div class="grid grid-cols-4 sm:grid-cols-7 gap-2">
           <?php foreach (NAMA_HARI as $no => $nama): ?>
             <label class="flex items-center justify-center gap-1.5 h-10 rounded-lg border-2 border-surface-container-high bg-white cursor-pointer text-label-md has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-white">
-              <input type="checkbox" name="hari[<?= $i ?>][]" value="<?= $no ?>" class="sr-only" <?= in_array($no, $hari_layanan[$grup], true) ? 'checked' : '' ?>><?= e(substr($nama, 0, 3)) ?>
+              <input type="checkbox" name="hari[<?= $i ?>][]" value="<?= $no ?>" class="sr-only" <?= in_array($no, $hari_layanan[$grup], true) ? 'checked' : '' ?> <?= boleh_akses('hari_layanan') ? '' : 'disabled' ?>><?= e(substr($nama, 0, 3)) ?>
             </label>
           <?php endforeach; ?>
         </div>

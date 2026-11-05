@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../config.php';
-wajib_login_petugas();
+wajib_login_petugas('logo');
 
 const TIPE_LOGO = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp'];
 const MAKS_UKURAN_LOGO = 1024 * 1024;
