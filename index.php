@@ -3,9 +3,20 @@ require_once __DIR__ . '/config.php';
 $judul_halaman = 'Beranda Layanan Kunjungan';
 $halaman_aktif = 'beranda';
 
+$hari_ini = date('Y-m-d');
+$batas_kuota = date('Y-m-d', strtotime('+' . BATAS_HARI_PENDAFTARAN . ' days'));
+$daftar_tanggal = [$hari_ini => 'Hari Ini', date('Y-m-d', strtotime('+1 day')) => 'Besok'];
+$tanggal_pilihan = $_GET['tanggal'] ?? '';
+if (!DateTime::createFromFormat('Y-m-d', $tanggal_pilihan) || $tanggal_pilihan < $hari_ini || $tanggal_pilihan > $batas_kuota) {
+    $tanggal_pilihan = '';
+}
+if ($tanggal_pilihan !== '' && !isset($daftar_tanggal[$tanggal_pilihan])) {
+    $daftar_tanggal[$tanggal_pilihan] = explode(' ', tanggal_indo($tanggal_pilihan), 3)[0] . ' ' . (int)date('j', strtotime($tanggal_pilihan)) . '/' . (int)date('n', strtotime($tanggal_pilihan));
+}
+$tab_aktif = $tanggal_pilihan !== '' ? array_search($tanggal_pilihan, array_keys($daftar_tanggal), true) : 0;
+
 $hari_kuota = [];
-foreach ([0 => 'Hari Ini', 1 => 'Besok'] as $offset => $label) {
-    $tanggal = date('Y-m-d', strtotime("+$offset days"));
+foreach ($daftar_tanggal as $tanggal => $label) {
     $iso = (int)date('N', strtotime($tanggal));
     $kategori = kategori_kunjungan_pada($conn, $iso);
     $jenis = $kategori ? 'Kunjungan' : 'Penitipan Barang';
@@ -121,12 +132,19 @@ require __DIR__ . '/includes/header.php';
 <span class="material-symbols-outlined text-[18px]">query_builder</span>
 <span>Pemantauan Langsung Kuota &amp; Jadwal</span>
 </div>
-<h2 class="text-headline-md text-primary font-bold mt-1">Status Kuota Kunjungan Hari Ini &amp; Besok</h2>
+<h2 class="text-headline-md text-primary font-bold mt-1">Status Kuota Kunjungan</h2>
 </div>
+<div class="flex flex-wrap items-center gap-2">
 <div class="inline-flex p-1 bg-surface-container-low rounded-xl">
 <?php foreach ($hari_kuota as $i => $h): ?>
-<button type="button" data-kuota-tab="<?= $i ?>" onclick="toggleQuotaTab('<?= $i ?>')" class="px-4 py-2 rounded-lg text-label-md font-bold transition-all <?= $i === 0 ? 'bg-primary text-on-primary' : 'text-on-surface-variant' ?>"><?= e($h['label']) ?></button>
+<button type="button" data-kuota-tab="<?= $i ?>" onclick="toggleQuotaTab('<?= $i ?>')" class="px-4 py-2 rounded-lg text-label-md font-bold transition-all <?= $i === $tab_aktif ? 'bg-primary text-on-primary' : 'text-on-surface-variant' ?>"><?= e($h['label']) ?></button>
 <?php endforeach; ?>
+</div>
+<form method="get" action="index.php#kuota" class="flex items-center gap-2 h-11 px-3 rounded-xl bg-surface-container-low">
+<label for="tanggal-kuota" class="flex items-center gap-1 text-label-md text-on-surface-variant"><span class="material-symbols-outlined text-[18px]">calendar_month</span>Pilih tanggal</label>
+<input id="tanggal-kuota" type="date" name="tanggal" value="<?= e($tanggal_pilihan) ?>" min="<?= $hari_ini ?>" max="<?= $batas_kuota ?>" class="bg-transparent text-label-lg text-primary font-semibold focus:outline-none" onchange="if (this.value) this.form.submit()">
+<noscript><button class="text-label-md text-primary underline">Lihat</button></noscript>
+</form>
 </div>
 </div>
 <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-6">
@@ -156,7 +174,7 @@ require __DIR__ . '/includes/header.php';
 </div>
 </div>
 <?php foreach ($hari_kuota as $i => $h): ?>
-<div data-kuota-panel="<?= $i ?>" class="<?= $i === 0 ? '' : 'hidden' ?>">
+<div data-kuota-panel="<?= $i ?>" class="<?= $i === $tab_aktif ? '' : 'hidden' ?>">
 <p class="text-body-md text-on-surface-variant mb-3"><strong class="text-primary"><?= e(tanggal_indo($h['tanggal'])) ?></strong> —
 <?php if ($h['libur']): ?>Tidak ada layanan kunjungan maupun penitipan barang.<?php elseif ($h['kategori']): ?>Kunjungan tatap muka <?= e(implode(' & ', $h['kategori'])) ?><?php else: ?>Tidak ada kunjungan tatap muka. Kuota di bawah untuk penitipan barang.<?php endif; ?></p>
 <?php if (!$h['libur']): ?>
