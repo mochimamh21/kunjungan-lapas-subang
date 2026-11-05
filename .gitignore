@@ -1,0 +1,8 @@
+/uploads/*
+!uploads/.gitkeep
+/error.log
+.env
+config.local.php
+.DS_Store
+node_modules/
+*.log
