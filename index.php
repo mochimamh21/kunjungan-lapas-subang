@@ -56,7 +56,11 @@ require __DIR__ . '/includes/header.php';
 <div class="lg:col-span-4 flex justify-center">
 <div class="relative group p-6 rounded-2xl bg-gradient-to-b from-primary-container/80 to-primary-container/30 backdrop-blur-md shadow-2xl flex flex-col items-center text-center max-w-xs w-full">
 <div class="w-36 h-36 rounded-full p-2 bg-gradient-to-br from-secondary-fixed via-secondary to-primary-container shadow-inner flex items-center justify-center mb-4">
-<img class="w-32 h-32 rounded-full object-cover shadow-md" data-alt="Official round golden insignia and emblem of Kementerian Imigrasi dan Pemasyarakatan Lapas Kelas IIA Subang featuring scales of justice, protective shield, and rice stalk laurel in regal gold accents on dark navy circular seal background." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDs7rXRBSzyEh8tXFoPRkdcPvy4GpaHmZCS_v4ik8rxXphG_zdzjtLPmwi4vqjYpKISYI9BSo5qL04sNedA1RmS7N1kbNApmLEQvcaGeZmilY2D8onL6dtDZez4Gfn-bFOYqMLlZpX4kYFTMJiO2Ah5hGoyashdBfQSfCpJn955X2aApEUfqs3uwL51LmvEnOEygv8dGjPx8wSedGiFCPB3ZDLmSrmFsujgGCr-iZY">
+<?php if (LOGO_KUSTOM): ?>
+<img class="w-32 h-32 rounded-full object-contain bg-white p-3 shadow-md" alt="Logo Lapas Kelas IIA Subang" src="<?= e(LOGO_URL) ?>">
+<?php else: ?>
+<img class="w-32 h-32 rounded-full object-cover shadow-md" alt="Lambang Lapas Kelas IIA Subang" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDs7rXRBSzyEh8tXFoPRkdcPvy4GpaHmZCS_v4ik8rxXphG_zdzjtLPmwi4vqjYpKISYI9BSo5qL04sNedA1RmS7N1kbNApmLEQvcaGeZmilY2D8onL6dtDZez4Gfn-bFOYqMLlZpX4kYFTMJiO2Ah5hGoyashdBfQSfCpJn955X2aApEUfqs3uwL51LmvEnOEygv8dGjPx8wSedGiFCPB3ZDLmSrmFsujgGCr-iZY">
+<?php endif; ?>
 </div>
 <span class="font-title-sm text-title-md text-secondary-fixed font-bold tracking-tight">Kemenimipas RI</span>
 <span class="font-body-sm text-body-sm text-on-primary-container mt-0.5">Lembaga Pemasyarakatan Kelas IIA Subang</span>
