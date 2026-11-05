@@ -101,8 +101,8 @@ try {
         throw new RuntimeException($masalah_jadwal);
     }
 
-    $conn->begin_transaction();
     $kode = generate_kode_booking($conn);
+    $conn->begin_transaction();
     $stmt = $conn->prepare('INSERT INTO pendaftaran (kode_booking, jenis_layanan, wbp_id, nama_ketua, jenis_identitas, nomor_identitas,
         dokumen_file, alamat, whatsapp, hubungan, jumlah_pengunjung, tanggal_kunjungan, sesi) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     $stmt->bind_param('ssisssssssisi', $kode, $jenis_layanan, $wbp_id, $nama, $jenis_identitas, $nomor_identitas,

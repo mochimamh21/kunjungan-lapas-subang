@@ -5,6 +5,37 @@ wajib_login_petugas();
 const PER_HALAMAN_DASHBOARD = 50;
 const PERIODE = ['mendatang' => 'Akan datang', 'lewat' => 'Sudah lewat', 'semua' => 'Semua'];
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    wajib_post_csrf();
+    $kembali = $_POST['kembali'] ?? '';
+    if (!preg_match('/^index\.php(\?[^\r\n]*)?$/', $kembali)) {
+        $kembali = 'index.php';
+    }
+    if (!boleh_akses('hapus_pendaftaran')) {
+        flash('Hanya Super Admin dan Admin yang dapat menghapus pendaftaran.', 'gagal');
+        redirect($kembali);
+    }
+    $ids = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['ids'] ?? [])))));
+    if (!$ids) {
+        flash('Centang pendaftaran yang akan dihapus terlebih dahulu.', 'gagal');
+        redirect($kembali);
+    }
+    $daftar_id = implode(',', $ids);
+    $kode = array_column($conn->query("SELECT kode_booking FROM pendaftaran WHERE id IN ($daftar_id)")->fetch_all(MYSQLI_ASSOC), 'kode_booking');
+    $berkas = array_merge(
+        array_column($conn->query("SELECT dokumen_file FROM pendaftaran WHERE id IN ($daftar_id)")->fetch_all(MYSQLI_ASSOC), 'dokumen_file'),
+        array_column($conn->query("SELECT dokumen_file FROM pengikut WHERE pendaftaran_id IN ($daftar_id)")->fetch_all(MYSQLI_ASSOC), 'dokumen_file')
+    );
+    $conn->query("DELETE FROM pendaftaran WHERE id IN ($daftar_id)"); // pengikut ikut terhapus (ON DELETE CASCADE)
+    foreach ($berkas as $nama_berkas) {
+        if (preg_match('/^[a-f0-9]{32}\.(jpg|png|pdf)$/', $nama_berkas) && is_file(UPLOAD_DIR . $nama_berkas)) {
+            unlink(UPLOAD_DIR . $nama_berkas);
+        }
+    }
+    flash(count($kode) . ' pendaftaran dihapus: ' . implode(', ', $kode) . '. Kuota sesinya sudah kembali tersedia.');
+    redirect($kembali);
+}
+
 $hari_ini = date('Y-m-d');
 $tanggal = $_GET['tanggal'] ?? $hari_ini;
 if (!DateTime::createFromFormat('Y-m-d', $tanggal)) {
@@ -154,11 +185,22 @@ $tab = 'px-4 py-2 rounded-lg text-label-lg inline-flex items-center gap-1.5';
     Belum ada pendaftaran<?= $mode === 'tanggal' ? ' untuk tanggal ini.' : '.' ?>
     <?php if ($mode === 'tanggal'): ?><a href="index.php?mode=semua" class="block mt-2 text-primary underline">Lihat semua pendaftaran</a><?php endif; ?>
   </div>
-<?php else: ?>
+<?php else: $bisa_hapus = boleh_akses('hapus_pendaftaran'); $url_kini = $url(['hal' => $mode === 'tanggal' ? '' : $halaman]); ?>
+<?php if ($bisa_hapus): ?>
+  <form method="post" id="form-hapus-pendaftaran" onsubmit="return confirm('Hapus ' + document.querySelectorAll('.pilih-daftar:checked').length + ' pendaftaran yang dipilih? Foto identitas ikut dihapus dan tidak bisa dikembalikan.')">
+    <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+    <input type="hidden" name="kembali" value="<?= e($url_kini) ?>">
+  </form>
+  <div class="mb-3 px-4 py-2 flex items-center gap-3 rounded-xl bg-white border border-surface-container-high">
+    <label class="flex items-center gap-2 text-label-md text-on-surface-variant"><input type="checkbox" id="pilih-semua" class="w-4 h-4 accent-[#00102d]">Pilih semua di halaman ini</label>
+    <button form="form-hapus-pendaftaran" id="tombol-hapus-terpilih" disabled class="ml-auto h-9 px-3 rounded-lg bg-error text-white text-label-md inline-flex items-center gap-1 disabled:bg-surface-container-high disabled:text-outline"><span class="material-symbols-outlined text-[18px]">delete</span><span>Hapus yang dipilih (<span id="jumlah-terpilih">0</span>)</span></button>
+  </div>
+<?php endif; ?>
 <div class="space-y-3">
   <?php foreach ($daftar as $d): ?>
     <details class="bg-white rounded-2xl border border-surface-container-high group">
-      <summary class="cursor-pointer list-none p-4 grid grid-cols-2 md:grid-cols-[180px_1fr_1fr_170px_auto] gap-3 items-center">
+      <summary class="cursor-pointer list-none p-4 grid <?= $bisa_hapus ? 'grid-cols-[20px_1fr_1fr] md:grid-cols-[20px_180px_1fr_1fr_170px_auto]' : 'grid-cols-2 md:grid-cols-[180px_1fr_1fr_170px_auto]' ?> gap-3 items-center">
+        <?php if ($bisa_hapus): ?><input type="checkbox" name="ids[]" value="<?= (int)$d['id'] ?>" form="form-hapus-pendaftaran" class="pilih-daftar w-4 h-4 accent-[#00102d]" aria-label="Pilih <?= e($d['kode_booking']) ?>"><?php endif; ?>
         <span>
           <span class="block font-bold text-primary tabular"><?= e($d['kode_booking']) ?></span>
           <span class="text-body-sm text-on-surface-variant"><?= e($d['jenis_layanan']) ?> • Sesi <?= (int)$d['sesi'] ?></span>
@@ -191,6 +233,14 @@ $tab = 'px-4 py-2 rounded-lg text-label-lg inline-flex items-center gap-1.5';
             </ol>
           <?php endif; ?>
         </div>
+        <?php if ($bisa_hapus): ?>
+          <form method="post" class="md:col-span-2" onsubmit="return confirm('Hapus pendaftaran <?= e($d['kode_booking']) ?> a.n <?= e(addslashes($d['nama_ketua'])) ?>? Foto identitas ikut dihapus dan tidak bisa dikembalikan.')">
+            <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+            <input type="hidden" name="kembali" value="<?= e($url_kini) ?>">
+            <input type="hidden" name="ids[]" value="<?= (int)$d['id'] ?>">
+            <button class="h-9 px-3 rounded-lg bg-surface-container-high text-error text-label-md inline-flex items-center gap-1"><span class="material-symbols-outlined text-[18px]">delete</span>Hapus pendaftaran ini</button>
+          </form>
+        <?php endif; ?>
       </div>
     </details>
   <?php endforeach; ?>
@@ -206,7 +256,24 @@ $tab = 'px-4 py-2 rounded-lg text-label-lg inline-flex items-center gap-1.5';
 <?php endif; ?>
 <script>
   setTimeout(function () {
-    if (!document.querySelector('details[open]') && document.activeElement.tagName !== 'INPUT') location.reload();
+    if (!document.querySelector('details[open]') && !document.querySelector('.pilih-daftar:checked') && document.activeElement.tagName !== 'INPUT') location.reload();
   }, 60000);
+  (function () {
+    var semua = document.getElementById('pilih-semua');
+    var kotak = document.querySelectorAll('.pilih-daftar');
+    var tombol = document.getElementById('tombol-hapus-terpilih');
+    if (!tombol) return;
+    function perbarui() {
+      var n = document.querySelectorAll('.pilih-daftar:checked').length;
+      document.getElementById('jumlah-terpilih').textContent = n;
+      tombol.disabled = n === 0;
+      semua.checked = n > 0 && n === kotak.length;
+    }
+    kotak.forEach(function (k) { k.addEventListener('change', perbarui); });
+    semua.addEventListener('change', function () {
+      kotak.forEach(function (k) { k.checked = semua.checked; });
+      perbarui();
+    });
+  })();
 </script>
 <?php require __DIR__ . '/../includes/admin-footer.php'; ?>

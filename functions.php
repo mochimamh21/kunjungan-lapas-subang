@@ -85,12 +85,16 @@ function pengaturan_hari($conn) {
     return $cache;
 }
 
-function simpan_pengaturan_hari($conn, array $hari_per_grup) {
+function pastikan_tabel_pengaturan($conn) {
     $conn->query("CREATE TABLE IF NOT EXISTS pengaturan (
         kunci VARCHAR(50) PRIMARY KEY,
         nilai VARCHAR(255) NOT NULL,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+
+function simpan_pengaturan_hari($conn, array $hari_per_grup) {
+    pastikan_tabel_pengaturan($conn);
     $stmt = $conn->prepare('REPLACE INTO pengaturan (kunci, nilai) VALUES (?, ?)');
     foreach ($hari_per_grup as $grup => $hari) {
         $kunci = 'hari:' . $grup;
@@ -247,15 +251,30 @@ function simpan_dokumen(array $file) {
     return $nama;
 }
 
-// Dipanggil saat GET_LOCK aktif sehingga nomor urut tidak bentrok.
+// Dipanggil saat GET_LOCK aktif dan SEBELUM begin_transaction (CREATE TABLE memicu commit otomatis).
+// Penghitung harian disimpan terpisah agar nomor tidak pernah dipakai ulang walau pendaftaran dihapus.
 function generate_kode_booking($conn) {
+    pastikan_tabel_pengaturan($conn);
     $prefix = 'LAP-' . date('Ymd') . '-';
+    $kunci = 'kode:' . date('Ymd');
+
+    $stmt = $conn->prepare('SELECT nilai FROM pengaturan WHERE kunci = ?');
+    $stmt->bind_param('s', $kunci);
+    $stmt->execute();
+    $tersimpan = (int)($stmt->get_result()->fetch_row()[0] ?? 0);
+
     $pola = $prefix . '%';
-    $stmt = $conn->prepare('SELECT COUNT(*) FROM pendaftaran WHERE kode_booking LIKE ?');
+    $stmt = $conn->prepare('SELECT MAX(kode_booking) FROM pendaftaran WHERE kode_booking LIKE ?');
     $stmt->bind_param('s', $pola);
     $stmt->execute();
-    $urut = (int)$stmt->get_result()->fetch_row()[0] + 1;
-    return $prefix . str_pad((string)$urut, 5, '0', STR_PAD_LEFT);
+    $terbesar = (int)substr((string)($stmt->get_result()->fetch_row()[0] ?? ''), -5);
+
+    $urut = max($tersimpan, $terbesar) + 1;
+    $nilai = (string)$urut;
+    $stmt = $conn->prepare('REPLACE INTO pengaturan (kunci, nilai) VALUES (?, ?)');
+    $stmt->bind_param('ss', $kunci, $nilai);
+    $stmt->execute();
+    return $prefix . str_pad($nilai, 5, '0', STR_PAD_LEFT);
 }
 
 function petugas_login() {
@@ -266,6 +285,7 @@ const BATAS_IDLE_PETUGAS = 4 * 3600;
 const PERAN = ['Super Admin', 'Admin', 'Petugas Loket'];
 const AKSES_PERAN = [
     'dashboard' => PERAN,
+    'hapus_pendaftaran' => ['Super Admin', 'Admin'],
     'wbp' => ['Super Admin', 'Admin'],
     'sanksi' => ['Super Admin', 'Admin'],
     'tutup_jadwal' => ['Super Admin', 'Admin'],
