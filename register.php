@@ -235,5 +235,5 @@ require __DIR__ . '/includes/header.php';
 </template>
 
 <script>window.MAKS_ROMBONGAN = <?= MAKS_ROMBONGAN ?>;</script>
-<script src="assets/js/daftar.js"></script>
+<script src="assets/js/daftar.js?v=<?= filemtime(__DIR__ . '/assets/js/daftar.js') ?>"></script>
 <?php require __DIR__ . '/includes/footer.php'; ?>
