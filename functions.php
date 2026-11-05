@@ -93,6 +93,61 @@ function pastikan_tabel_pengaturan($conn) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 }
 
+// Teks situs yang bisa diubah Super Admin di menu Pengaturan Situs. Nilai di sini dipakai sampai diubah.
+const PENGATURAN_SITUS = [
+    'telepon' => ['Nomor telepon (bar atas, footer, lokasi)', '(0260) 411033'],
+    'email' => ['Email', 'lapassubang@kemenimipas.go.id'],
+    'jam_layanan' => ['Jam layanan', '08.00 - 12.00 WIB'],
+    'alamat' => ['Alamat lengkap', 'Jl. Veteran No. 1, Pasirkareumbi, Kec. Subang, Kabupaten Subang, Jawa Barat 41211'],
+    'deskripsi_footer' => ['Deskripsi singkat di footer', 'Unit Pelaksana Teknis Pemasyarakatan di bawah naungan Kantor Wilayah Kementerian Imigrasi dan Pemasyarakatan Republik Indonesia.'],
+    'lokasi_judul' => ['Judul lokasi', 'Lapas Kelas IIA Subang (Kantor Wilayah Jawa Barat)'],
+    'lokasi_keterangan' => ['Keterangan lokasi (setelah alamat)', 'Aksesibilitas mudah dijangkau kendaraan umum dan pribadi dengan area parkir terpisah yang luas dan diawasi kamera CCTV 24 jam.'],
+    'maps_url' => ['Link Google Maps', 'https://maps.google.com/?q=Lapas+Kelas+IIA+Subang'],
+    'foto_label' => ['Label kecil di foto', 'Fasilitas Publik'],
+    'foto_judul' => ['Judul di foto', 'Ruang Tunggu Terpadu & Kiosk Antrean Kunjungan'],
+    'fasilitas1_judul' => ['Fasilitas 1 - judul', 'Ruang Laktasi & Bermain'],
+    'fasilitas1_ket' => ['Fasilitas 1 - keterangan', 'Tersedia untuk ibu & anak'],
+    'fasilitas2_judul' => ['Fasilitas 2 - judul', 'Jalur Khusus Disabilitas'],
+    'fasilitas2_ket' => ['Fasilitas 2 - keterangan', 'Ramah lansia & kursi roda'],
+];
+
+function situs($kunci) {
+    global $conn;
+    static $cache = null;
+    if ($cache === null) {
+        $cache = [];
+        try {
+            foreach ($conn->query("SELECT kunci, nilai FROM pengaturan WHERE kunci LIKE 'situs:%'") as $row) {
+                $cache[substr($row['kunci'], 6)] = $row['nilai'];
+            }
+        } catch (mysqli_sql_exception $e) {
+            // Tabel pengaturan belum dibuat: pakai nilai bawaan.
+        }
+    }
+    return ($cache[$kunci] ?? '') !== '' ? $cache[$kunci] : PENGATURAN_SITUS[$kunci][1];
+}
+
+function simpan_pengaturan_situs($conn, array $nilai) {
+    pastikan_tabel_pengaturan($conn);
+    $stmt = $conn->prepare('REPLACE INTO pengaturan (kunci, nilai) VALUES (?, ?)');
+    foreach ($nilai as $kunci => $isi) {
+        $k = 'situs:' . $kunci;
+        $stmt->bind_param('ss', $k, $isi);
+        $stmt->execute();
+    }
+}
+
+// Gambar unggahan di assets/img/{nama}.png|jpg|webp, dengan ?v= agar browser memuat versi terbaru.
+function gambar_situs($nama) {
+    foreach (['png', 'jpg', 'webp'] as $ext) {
+        $file = __DIR__ . "/assets/img/$nama.$ext";
+        if (is_file($file)) {
+            return "/assets/img/$nama.$ext?v=" . filemtime($file);
+        }
+    }
+    return null;
+}
+
 function simpan_pengaturan_hari($conn, array $hari_per_grup) {
     pastikan_tabel_pengaturan($conn);
     $stmt = $conn->prepare('REPLACE INTO pengaturan (kunci, nilai) VALUES (?, ?)');

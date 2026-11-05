@@ -406,11 +406,11 @@ require __DIR__ . '/includes/header.php';
 <div class="bg-surface-container-lowest rounded-2xl shadow-xl overflow-hidden grid grid-cols-1 lg:grid-cols-12">
 <!-- Media Area -->
 <div class="lg:col-span-5 relative min-h-[300px]">
-<img class="w-full h-full object-cover" data-alt="Clean and professional visitor lounge at Lapas Kelas IIA Subang showing orderly waiting lines, electronic queue kiosks, comfortable seating, and clear security screening signage under modern institutional lighting." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDHXDqlkV_X3E-85gGyorGjg6jlVn41dK-N7O3b-BMI02TPFaYAX-Bvcw-26b1qZ2yPHPe6BUICMrV_dw3YnbwIYblUonIwm1v7LYmjzIjt-ftkkQOyTYxlAEI77vXntFxHXQ3kQ_oIaqQqr4UaMcYViaVdAD4-1iD_zibRQUUISojHgOowKoSlCz1D32kKS1afvbcyKKZj_kSZtkMKUD5lpxSbOpx3uMdu5uCB-sU">
+<img class="absolute inset-0 w-full h-full object-cover" alt="<?= e(situs('foto_judul')) ?>" src="<?= e(gambar_situs('lokasi') ?? 'https://lh3.googleusercontent.com/aida-public/AB6AXuDHXDqlkV_X3E-85gGyorGjg6jlVn41dK-N7O3b-BMI02TPFaYAX-Bvcw-26b1qZ2yPHPe6BUICMrV_dw3YnbwIYblUonIwm1v7LYmjzIjt-ftkkQOyTYxlAEI77vXntFxHXQ3kQ_oIaqQqr4UaMcYViaVdAD4-1iD_zibRQUUISojHgOowKoSlCz1D32kKS1afvbcyKKZj_kSZtkMKUD5lpxSbOpx3uMdu5uCB-sU') ?>">
 <div class="absolute inset-0 bg-gradient-to-t from-primary/80 via-transparent to-transparent flex items-end p-6">
 <div class="text-white space-y-1">
-<span class="px-2 py-0.5 bg-secondary-fixed text-on-secondary-fixed font-label-sm text-label-sm font-bold rounded">Fasilitas Publik</span>
-<h4 class="font-title-lg text-title-lg font-bold">Ruang Tunggu Terpadu &amp; Kiosk Antrean Kunjungan</h4>
+<span class="px-2 py-0.5 bg-secondary-fixed text-on-secondary-fixed font-label-sm text-label-sm font-bold rounded"><?= e(situs('foto_label')) ?></span>
+<h4 class="font-title-lg text-title-lg font-bold"><?= e(situs('foto_judul')) ?></h4>
 </div>
 </div>
 </div>
@@ -421,35 +421,35 @@ require __DIR__ . '/includes/header.php';
 <span class="material-symbols-outlined text-label-lg">pin_drop</span>
 <span class="">Lokasi Unit Layanan</span>
 </div>
-<h3 class="font-headline-md text-headline-md font-bold text-primary mt-1">Lapas Kelas IIA Subang (Kantor Wilayah Jawa Barat)</h3>
+<h3 class="font-headline-md text-headline-md font-bold text-primary mt-1"><?= e(situs('lokasi_judul')) ?></h3>
 <p class="font-body-md text-body-md text-on-surface-variant mt-2 leading-relaxed">
-            Beralamat di <strong>Jl. Veteran No. 1, Pasirkareumbi, Kec. Subang, Kabupaten Subang, Jawa Barat 41211</strong>. Aksesibilitas mudah dijangkau kendaraan umum dan pribadi dengan area parkir terpisah yang luas dan diawasi kamera CCTV 24 jam.
+            Beralamat di <strong><?= e(situs('alamat')) ?></strong>. <?= e(situs('lokasi_keterangan')) ?>
           </p>
 </div>
 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
 <div class="p-3 rounded-xl bg-surface-bright flex items-center gap-3">
 <span class="material-symbols-outlined text-primary text-headline-sm">baby_changing_station</span>
 <div>
-<span class="block font-title-sm text-title-md font-bold text-primary">Ruang Laktasi &amp; Bermain</span>
-<span class="font-body-sm text-body-sm text-on-surface-variant">Tersedia untuk ibu &amp; anak</span>
+<span class="block font-title-sm text-title-md font-bold text-primary"><?= e(situs('fasilitas1_judul')) ?></span>
+<span class="font-body-sm text-body-sm text-on-surface-variant"><?= e(situs('fasilitas1_ket')) ?></span>
 </div>
 </div>
 <div class="p-3 rounded-xl bg-surface-bright flex items-center gap-3">
 <span class="material-symbols-outlined text-primary text-headline-sm">accessible</span>
 <div>
-<span class="block font-title-sm text-title-md font-bold text-primary">Jalur Khusus Disabilitas</span>
-<span class="font-body-sm text-body-sm text-on-surface-variant">Ramah lansia &amp; kursi roda</span>
+<span class="block font-title-sm text-title-md font-bold text-primary"><?= e(situs('fasilitas2_judul')) ?></span>
+<span class="font-body-sm text-body-sm text-on-surface-variant"><?= e(situs('fasilitas2_ket')) ?></span>
 </div>
 </div>
 </div>
 <div class="flex flex-wrap items-center gap-4 pt-2">
-<a class="px-5 py-2.5 rounded-xl bg-primary text-white font-label-md text-label-md font-bold flex items-center gap-2 hover:bg-primary-container transition-colors shadow-sm" href="https://maps.google.com/?q=Lapas+Kelas+IIA+Subang" rel="noopener noreferrer" target="_blank">
+<a class="px-5 py-2.5 rounded-xl bg-primary text-white font-label-md text-label-md font-bold flex items-center gap-2 hover:bg-primary-container transition-colors shadow-sm" href="<?= e(situs('maps_url')) ?>" rel="noopener noreferrer" target="_blank">
 <span class="material-symbols-outlined text-title-md">directions</span>
 <span class="">Petunjuk Arah Google Maps</span>
 </a>
 <span class="font-body-sm text-body-sm text-on-surface-variant flex items-center gap-1">
 <span class="material-symbols-outlined text-label-md text-secondary">call</span>
-            Petugas Meja Informasi: (0260) 411033
+            Petugas Meja Informasi: <?= e(situs('telepon')) ?>
           </span>
 </div>
 </div>

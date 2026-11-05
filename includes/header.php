@@ -19,9 +19,9 @@ $nav = [
         <span class="truncate">KEMENTERIAN IMIGRASI DAN PEMASYARAKATAN REPUBLIK INDONESIA | LAPAS KELAS IIA SUBANG</span>
       </div>
       <div class="hidden md:flex items-center gap-space-lg shrink-0">
-        <span class="flex items-center gap-space-xs"><span class="material-symbols-outlined text-[14px] text-secondary-fixed">phone_in_talk</span>(0260) 411033</span>
+        <span class="flex items-center gap-space-xs"><span class="material-symbols-outlined text-[14px] text-secondary-fixed">phone_in_talk</span><?= e(situs('telepon')) ?></span>
         <span class="text-outline-variant">|</span>
-        <span class="flex items-center gap-space-xs text-primary-fixed"><span class="material-symbols-outlined text-[14px]">schedule</span>Layanan 08.00 - 12.00 WIB</span>
+        <span class="flex items-center gap-space-xs text-primary-fixed"><span class="material-symbols-outlined text-[14px]">schedule</span>Layanan <?= e(situs('jam_layanan')) ?></span>
       </div>
     </div>
   </div>

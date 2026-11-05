@@ -5,7 +5,7 @@ $menu = [
     'wbp' => ['Data WBP', 'wbp.php', 'person_search', 'wbp'],
     'jadwal' => ['Pengaturan Jadwal', 'jadwal.php', 'calendar_month', 'tutup_jadwal'],
     'larangan' => ['Sanksi WBP', 'larangan.php', 'gavel', 'sanksi'],
-    'pengaturan' => ['Logo', 'pengaturan.php', 'image', 'logo'],
+    'pengaturan' => ['Pengaturan Situs', 'pengaturan.php', 'tune', 'logo'],
     'user' => ['Kelola User', 'user.php', 'manage_accounts', 'user'],
 ];
 $menu = array_filter($menu, fn($m) => boleh_akses($m[3]));

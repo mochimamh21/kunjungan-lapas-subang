@@ -7,19 +7,19 @@
           <span class="material-symbols-outlined text-secondary-fixed">security</span>
           <span class="text-title-md text-white font-bold">Lapas Kelas IIA Subang</span>
         </div>
-        <p class="text-body-sm text-on-primary-container leading-relaxed">Unit Pelaksana Teknis Pemasyarakatan di bawah naungan Kantor Wilayah Kementerian Imigrasi dan Pemasyarakatan Republik Indonesia.</p>
+        <p class="text-body-sm text-on-primary-container leading-relaxed"><?= e(situs('deskripsi_footer')) ?></p>
         <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-container text-secondary-fixed text-label-sm"><span class="w-1.5 h-1.5 rounded-full bg-secondary-fixed"></span>Zona Integritas WBK / WBBM</span>
       </div>
       <div class="space-y-space-sm">
         <h4 class="text-title-md text-secondary-fixed font-bold">Alamat &amp; Layanan</h4>
-        <p class="text-body-sm text-on-primary-container flex items-start gap-space-xs"><span class="material-symbols-outlined text-[16px] mt-0.5">location_on</span>Jl. Veteran No. 1, Pasirkareumbi, Kec. Subang, Kabupaten Subang, Jawa Barat 41211</p>
-        <p class="text-body-sm text-on-primary-container flex items-center gap-space-xs"><span class="material-symbols-outlined text-[16px]">schedule</span>Layanan kunjungan 08.00 - 12.00 WIB</p>
+        <p class="text-body-sm text-on-primary-container flex items-start gap-space-xs"><span class="material-symbols-outlined text-[16px] mt-0.5">location_on</span><?= e(situs('alamat')) ?></p>
+        <p class="text-body-sm text-on-primary-container flex items-center gap-space-xs"><span class="material-symbols-outlined text-[16px]">schedule</span>Layanan kunjungan <?= e(situs('jam_layanan')) ?></p>
       </div>
       <div class="space-y-space-sm">
         <h4 class="text-title-md text-secondary-fixed font-bold">Kontak &amp; Pengaduan</h4>
         <ul class="space-y-2 text-body-sm text-on-primary-container">
-          <li class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[16px]">call</span>Meja Informasi: (0260) 411033</li>
-          <li class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[16px]">mail</span>lapassubang@kemenimipas.go.id</li>
+          <li class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[16px]">call</span>Meja Informasi: <?= e(situs('telepon')) ?></li>
+          <li class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[16px]">mail</span><?= e(situs('email')) ?></li>
           <li><a class="hover:text-white transition-colors flex items-center gap-1.5" href="https://kemenimipas.go.id" rel="noopener noreferrer" target="_blank"><span class="material-symbols-outlined text-[16px]">open_in_new</span>kemenimipas.go.id</a></li>
         </ul>
       </div>
