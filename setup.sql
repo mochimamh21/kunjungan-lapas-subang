@@ -63,17 +63,17 @@ CREATE TABLE IF NOT EXISTS pengaturan (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Pengunjung yang dilarang berkunjung karena pelanggaran (menu Larangan Berkunjung).
-CREATE TABLE IF NOT EXISTS larangan_kunjungan (
+-- WBP yang tidak dapat dikunjungi selama masa sanksi (menu Sanksi WBP).
+CREATE TABLE IF NOT EXISTS sanksi_wbp (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    nama VARCHAR(100) NOT NULL,
-    nomor_identitas VARCHAR(30) NOT NULL DEFAULT '',
+    wbp_id INT NOT NULL,
     alasan VARCHAR(255) NOT NULL,
     tanggal_mulai DATE NOT NULL,
     tanggal_selesai DATE NOT NULL,
     dicatat_oleh VARCHAR(100) NOT NULL DEFAULT '',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_periode (tanggal_mulai, tanggal_selesai)
+    FOREIGN KEY (wbp_id) REFERENCES wbp(id) ON DELETE CASCADE,
+    INDEX idx_wbp_periode (wbp_id, tanggal_mulai, tanggal_selesai)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS login_gagal (

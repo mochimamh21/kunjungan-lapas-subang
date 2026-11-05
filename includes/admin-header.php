@@ -4,7 +4,7 @@ $menu = [
     'dashboard' => ['Dashboard', 'index.php', 'dashboard'],
     'wbp' => ['Data WBP', 'wbp.php', 'person_search'],
     'jadwal' => ['Pengaturan Jadwal', 'jadwal.php', 'calendar_month'],
-    'larangan' => ['Larangan Berkunjung', 'larangan.php', 'person_off'],
+    'larangan' => ['Sanksi WBP', 'larangan.php', 'gavel'],
     'pengaturan' => ['Logo', 'pengaturan.php', 'image'],
 ];
 $flash = flash();

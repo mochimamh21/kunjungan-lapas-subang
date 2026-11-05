@@ -140,6 +140,19 @@ $stmt = $conn->prepare("SELECT * FROM wbp $where ORDER BY nama_wbp, bin_binti LI
 $stmt->bind_param(str_repeat('s', count($params)), ...$params);
 $stmt->execute();
 $daftar = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+$sanksi_aktif = [];
+if ($daftar) {
+    $ids = implode(',', array_map('intval', array_column($daftar, 'id')));
+    $hari_ini = date('Y-m-d');
+    try {
+        foreach ($conn->query("SELECT wbp_id, MAX(tanggal_selesai) AS selesai FROM sanksi_wbp
+            WHERE wbp_id IN ($ids) AND tanggal_selesai >= '$hari_ini' GROUP BY wbp_id") as $r) {
+            $sanksi_aktif[(int)$r['wbp_id']] = $r['selesai'];
+        }
+    } catch (mysqli_sql_exception $e) {
+        // Tabel sanksi belum dibuat.
+    }
+}
 $jumlah_status = [];
 foreach ($conn->query('SELECT status, COUNT(*) n FROM wbp GROUP BY status') as $r) {
     $jumlah_status[$r['status']] = (int)$r['n'];
@@ -198,7 +211,8 @@ $warna_status = ['Tersedia' => 'bg-[#ECFDF5] text-[#065F46]', 'Isolasi' => 'bg-[
       <details class="group">
         <summary class="cursor-pointer list-none px-4 py-3 grid grid-cols-[1fr_auto] md:grid-cols-[1fr_120px_140px_130px_24px] gap-3 items-center hover:bg-surface-bright">
           <span><span class="font-semibold text-primary"><?= e($w['nama_wbp']) ?></span> <span class="text-on-surface-variant"><?= e($w['bin_binti']) ?></span>
-            <?php if ($w['alasan_status']): ?><span class="block text-body-sm text-on-surface-variant"><?= e($w['alasan_status']) ?></span><?php endif; ?></span>
+            <?php if ($w['alasan_status']): ?><span class="block text-body-sm text-on-surface-variant"><?= e($w['alasan_status']) ?></span><?php endif; ?>
+            <?php if (isset($sanksi_aktif[(int)$w['id']])): ?><a href="larangan.php?q=<?= urlencode($w['nama_wbp']) ?>" class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md bg-[#FEF2F2] text-[#991B1B] text-label-sm"><span class="material-symbols-outlined text-[14px]">gavel</span>Sanksi s.d. <?= e(tanggal_indo($sanksi_aktif[(int)$w['id']])) ?></a><?php endif; ?></span>
           <span class="hidden md:block text-body-sm"><?= e($w['kategori']) ?></span>
           <span class="hidden md:block text-body-sm">Blok <?= e($w['blok'] ?: '-') ?></span>
           <span class="px-2.5 py-1 rounded-full text-label-sm text-center <?= $warna_status[$w['status']] ?>"><?= e($w['status']) ?></span>

@@ -115,7 +115,7 @@
     inputNama.value = w.nama_wbp;
     inputBin.value = w.bin_binti || '';
     $('kartu-wbp').classList.remove('hidden');
-    muatJadwal();
+    muatJadwal(true);
   }
 
   function resetWbp() {
@@ -148,7 +148,7 @@
     $('pilihan-sesi').classList.add('hidden');
   }
 
-  async function muatJadwal() {
+  async function muatJadwal(tampilkanSanksi) {
     resetPilihanJadwal();
     const url = 'api/get-slots.php?wbp_id=' + encodeURIComponent($('wbp_id').value) + '&jenis=' + encodeURIComponent(jenisLayanan());
     try {
@@ -158,6 +158,14 @@
       gambarKalender();
       $('jadwal-placeholder').classList.add('hidden');
       $('jadwal').classList.remove('hidden');
+      const sanksi = res.data.pesan_sanksi || [];
+      if (tampilkanSanksi && sanksi.length) {
+        const adaTanggal = kalenderData.some((h) => h.diizinkan);
+        $('modal-wbp-pesan').textContent = sanksi.join(' ') + (adaTanggal
+          ? ' Tanggal selama masa sanksi tidak dapat dipilih. Silakan pilih tanggal setelah sanksi berakhir.'
+          : ' Belum ada tanggal kunjungan yang dapat dipilih saat ini.');
+        $('modal-wbp').classList.remove('hidden');
+      }
     } catch (e) {
       $('jadwal-placeholder').textContent = 'Gagal memuat jadwal: ' + e.message;
     }

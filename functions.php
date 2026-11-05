@@ -110,48 +110,44 @@ function kategori_kunjungan_pada($conn, $iso_weekday) {
     return array_values(array_filter(KATEGORI_WBP, fn($k) => in_array($iso_weekday, $pengaturan[$k], true)));
 }
 
-function pastikan_tabel_larangan($conn) {
-    $conn->query("CREATE TABLE IF NOT EXISTS larangan_kunjungan (
+function pastikan_tabel_sanksi($conn) {
+    $conn->query("CREATE TABLE IF NOT EXISTS sanksi_wbp (
         id INT AUTO_INCREMENT PRIMARY KEY,
-        nama VARCHAR(100) NOT NULL,
-        nomor_identitas VARCHAR(30) NOT NULL DEFAULT '',
+        wbp_id INT NOT NULL,
         alasan VARCHAR(255) NOT NULL,
         tanggal_mulai DATE NOT NULL,
         tanggal_selesai DATE NOT NULL,
         dicatat_oleh VARCHAR(100) NOT NULL DEFAULT '',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        INDEX idx_periode (tanggal_mulai, tanggal_selesai)
+        FOREIGN KEY (wbp_id) REFERENCES wbp(id) ON DELETE CASCADE,
+        INDEX idx_wbp_periode (wbp_id, tanggal_mulai, tanggal_selesai)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 }
 
-function normalisasi_nama($nama) {
-    return mb_strtolower(preg_replace('/\s+/', ' ', trim($nama)));
+// Sanksi WBP (larangan dikunjungi) yang beririsan dengan rentang tanggal.
+function sanksi_wbp($conn, $wbp_id, $tanggal_awal, $tanggal_akhir) {
+    try {
+        $stmt = $conn->prepare('SELECT * FROM sanksi_wbp WHERE wbp_id = ? AND tanggal_mulai <= ? AND tanggal_selesai >= ? ORDER BY tanggal_mulai');
+        $stmt->bind_param('iss', $wbp_id, $tanggal_akhir, $tanggal_awal);
+        $stmt->execute();
+        return $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    } catch (mysqli_sql_exception $e) {
+        return []; // Tabel belum dibuat: belum ada sanksi.
+    }
 }
 
-// $orang: daftar ['nama' => ..., 'nomor' => ...]. Mengembalikan pesan untuk setiap orang yang sedang dilarang.
-function cek_larangan($conn, $tanggal, array $orang) {
-    try {
-        $stmt = $conn->prepare('SELECT * FROM larangan_kunjungan WHERE ? BETWEEN tanggal_mulai AND tanggal_selesai');
-        $stmt->bind_param('s', $tanggal);
-        $stmt->execute();
-        $aktif = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-    } catch (mysqli_sql_exception $e) {
-        return []; // Tabel belum dibuat: belum ada larangan.
-    }
-    $pesan = [];
-    foreach ($orang as $o) {
-        foreach ($aktif as $l) {
-            $cocok = $l['nomor_identitas'] !== ''
-                ? strtoupper($o['nomor']) === strtoupper($l['nomor_identitas'])
-                : normalisasi_nama($o['nama']) === normalisasi_nama($l['nama']);
-            if ($cocok) {
-                $pesan[] = 'A.n ' . $o['nama'] . ' tidak dapat melakukan kunjungan sampai ' . tanggal_indo($l['tanggal_selesai'])
-                    . ' dikarenakan ' . $l['alasan'] . '. Silakan hubungi petugas untuk informasi lebih lanjut.';
-                break;
-            }
+function sanksi_pada(array $daftar_sanksi, $tanggal) {
+    foreach ($daftar_sanksi as $s) {
+        if ($tanggal >= $s['tanggal_mulai'] && $tanggal <= $s['tanggal_selesai']) {
+            return $s;
         }
     }
-    return $pesan;
+    return null;
+}
+
+function pesan_sanksi($nama_wbp, array $s) {
+    return 'A.n ' . $nama_wbp . ' sedang menjalani sanksi dan tidak dapat dikunjungi dari ' . tanggal_indo($s['tanggal_mulai'])
+        . ' sampai ' . tanggal_indo($s['tanggal_selesai']) . ' dikarenakan ' . $s['alasan'] . '.';
 }
 
 function label_hari(array $hari) {
