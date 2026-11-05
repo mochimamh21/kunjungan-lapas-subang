@@ -94,6 +94,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('wbp.php');
     }
 
+    if ($aksi === 'hapus') {
+        $kembali = 'wbp.php?' . http_build_query(array_filter(['q' => $_POST['kembali_q'] ?? '']));
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['ids'] ?? [])))));
+        if (!$ids) {
+            flash('Centang WBP yang akan dihapus terlebih dahulu.', 'gagal');
+            redirect($kembali);
+        }
+        // WBP yang sudah punya pendaftaran tidak dihapus agar riwayat kunjungan dan bukti A5 tetap utuh.
+        $cek = $conn->prepare('SELECT nama_wbp, bin_binti, (SELECT COUNT(*) FROM pendaftaran WHERE wbp_id = wbp.id) AS jumlah FROM wbp WHERE id = ?');
+        $hapus = $conn->prepare('DELETE FROM wbp WHERE id = ?');
+        $terhapus = $ditolak = [];
+        foreach ($ids as $id) {
+            $cek->bind_param('i', $id);
+            $cek->execute();
+            $w = $cek->get_result()->fetch_assoc();
+            if (!$w) continue;
+            $nama = trim($w['nama_wbp'] . ' ' . $w['bin_binti']);
+            if ((int)$w['jumlah'] > 0) {
+                $ditolak[] = "$nama ({$w['jumlah']} pendaftaran)";
+                continue;
+            }
+            $hapus->bind_param('i', $id);
+            $hapus->execute();
+            $terhapus[] = $nama;
+        }
+        $pesan = $terhapus ? count($terhapus) . ' WBP dihapus: ' . implode(', ', $terhapus) . '.' : '';
+        if ($ditolak) {
+            $pesan .= ($pesan ? "\n" : '') . 'Tidak dihapus karena sudah punya riwayat pendaftaran: ' . implode(', ', $ditolak)
+                . '. Jika WBP sudah bebas atau dipindah, ubah statusnya menjadi "Tidak Tersedia".';
+        }
+        flash($pesan, $ditolak ? 'gagal' : 'sukses');
+        redirect($kembali);
+    }
+
     if ($aksi === 'simpan') {
         $id = (int)($_POST['id'] ?? 0);
         [$valid, $alasan] = validasi_wbp($_POST);
@@ -206,10 +240,22 @@ $warna_status = ['Tersedia' => 'bg-[#ECFDF5] text-[#065F46]', 'Isolasi' => 'bg-[
     <button class="h-10 px-4 rounded-lg bg-primary text-white font-bold">Cari</button>
     <span class="ml-auto text-body-sm text-on-surface-variant"><?= $total ?> WBP</span>
   </form>
+  <form method="post" id="form-hapus-wbp" onsubmit="return konfirmasiHapus(this)">
+    <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+    <input type="hidden" name="aksi" value="hapus">
+    <input type="hidden" name="kembali_q" value="<?= e($cari) ?>">
+  </form>
+  <?php if ($daftar): ?>
+    <div class="px-4 py-2 flex items-center gap-3 border-b border-surface-container bg-surface-bright">
+      <label class="flex items-center gap-2 text-label-md text-on-surface-variant"><input type="checkbox" id="pilih-semua" class="w-4 h-4 accent-[#00102d]">Pilih semua di halaman ini</label>
+      <button form="form-hapus-wbp" id="tombol-hapus-terpilih" disabled class="ml-auto h-9 px-3 rounded-lg bg-error text-white text-label-md inline-flex items-center gap-1 disabled:bg-surface-container-high disabled:text-outline"><span class="material-symbols-outlined text-[18px]">delete</span><span>Hapus yang dipilih (<span id="jumlah-terpilih">0</span>)</span></button>
+    </div>
+  <?php endif; ?>
   <div class="divide-y divide-surface-container">
     <?php foreach ($daftar as $w): ?>
       <details class="group">
-        <summary class="cursor-pointer list-none px-4 py-3 grid grid-cols-[1fr_auto] md:grid-cols-[1fr_120px_140px_130px_24px] gap-3 items-center hover:bg-surface-bright">
+        <summary class="cursor-pointer list-none px-4 py-3 grid grid-cols-[20px_1fr_auto] md:grid-cols-[20px_1fr_120px_140px_130px_24px] gap-3 items-center hover:bg-surface-bright">
+          <input type="checkbox" name="ids[]" value="<?= (int)$w['id'] ?>" form="form-hapus-wbp" class="pilih-wbp w-4 h-4 accent-[#00102d]" aria-label="Pilih <?= e($w['nama_wbp']) ?>">
           <span><span class="font-semibold text-primary"><?= e($w['nama_wbp']) ?></span> <span class="text-on-surface-variant"><?= e($w['bin_binti']) ?></span>
             <?php if ($w['alasan_status']): ?><span class="block text-body-sm text-on-surface-variant"><?= e($w['alasan_status']) ?></span><?php endif; ?>
             <?php if (isset($sanksi_aktif[(int)$w['id']])): ?><a href="larangan.php?q=<?= urlencode($w['nama_wbp']) ?>" class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md bg-[#FEF2F2] text-[#991B1B] text-label-sm"><span class="material-symbols-outlined text-[14px]">gavel</span>Sanksi s.d. <?= e(tanggal_indo($sanksi_aktif[(int)$w['id']])) ?></a><?php endif; ?></span>
@@ -231,6 +277,13 @@ $warna_status = ['Tersedia' => 'bg-[#ECFDF5] text-[#065F46]', 'Isolasi' => 'bg-[
           <label class="text-label-md">Alasan (jika isolasi)<input name="alasan_status" value="<?= e($w['alasan_status']) ?>" placeholder="mis. perawatan di poliklinik" class="<?= $input ?> mt-1"></label>
           <button class="h-10 px-4 rounded-lg bg-primary text-white font-bold sm:col-span-2 lg:col-span-1">Simpan</button>
         </form>
+        <form method="post" class="px-4 pb-4 bg-surface-bright" onsubmit="return confirm('Hapus WBP <?= e(addslashes(trim($w['nama_wbp'] . ' ' . $w['bin_binti']))) ?>? Data yang dihapus tidak bisa dikembalikan.')">
+          <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+          <input type="hidden" name="aksi" value="hapus">
+          <input type="hidden" name="ids[]" value="<?= (int)$w['id'] ?>">
+          <input type="hidden" name="kembali_q" value="<?= e($cari) ?>">
+          <button class="h-9 px-3 rounded-lg bg-surface-container-high text-error text-label-md inline-flex items-center gap-1"><span class="material-symbols-outlined text-[18px]">delete</span>Hapus WBP ini</button>
+        </form>
       </details>
     <?php endforeach; ?>
     <?php if (!$daftar): ?><p class="p-6 text-center text-on-surface-variant">Belum ada data WBP. Upload CSV atau tambah manual.</p><?php endif; ?>
@@ -243,4 +296,27 @@ $warna_status = ['Tersedia' => 'bg-[#ECFDF5] text-[#065F46]', 'Isolasi' => 'bg-[
     </nav>
   <?php endif; ?>
 </div>
+<script>
+  (function () {
+    var semua = document.getElementById('pilih-semua');
+    var kotak = document.querySelectorAll('.pilih-wbp');
+    var tombol = document.getElementById('tombol-hapus-terpilih');
+    function perbarui() {
+      var n = document.querySelectorAll('.pilih-wbp:checked').length;
+      if (!tombol) return;
+      document.getElementById('jumlah-terpilih').textContent = n;
+      tombol.disabled = n === 0;
+      semua.checked = n > 0 && n === kotak.length;
+    }
+    kotak.forEach(function (k) { k.addEventListener('change', perbarui); });
+    if (semua) semua.addEventListener('change', function () {
+      kotak.forEach(function (k) { k.checked = semua.checked; });
+      perbarui();
+    });
+  })();
+  function konfirmasiHapus() {
+    var n = document.querySelectorAll('.pilih-wbp:checked').length;
+    return confirm('Hapus ' + n + ' WBP yang dipilih? WBP yang sudah punya riwayat pendaftaran akan dilewati. Data yang dihapus tidak bisa dikembalikan.');
+  }
+</script>
 <?php require __DIR__ . '/../includes/admin-footer.php'; ?>

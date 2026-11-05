@@ -2,22 +2,66 @@
 require_once __DIR__ . '/../config.php';
 wajib_login_petugas();
 
-$tanggal = $_GET['tanggal'] ?? date('Y-m-d');
+const PER_HALAMAN_DASHBOARD = 50;
+const PERIODE = ['mendatang' => 'Akan datang', 'lewat' => 'Sudah lewat', 'semua' => 'Semua'];
+
+$hari_ini = date('Y-m-d');
+$tanggal = $_GET['tanggal'] ?? $hari_ini;
 if (!DateTime::createFromFormat('Y-m-d', $tanggal)) {
-    $tanggal = date('Y-m-d');
+    $tanggal = $hari_ini;
 }
 $cari = trim($_GET['q'] ?? '');
+$mode = $cari !== '' ? 'cari' : (($_GET['mode'] ?? '') === 'semua' ? 'semua' : 'tanggal');
+$periode = isset(PERIODE[$_GET['periode'] ?? '']) ? $_GET['periode'] : 'mendatang';
+$jenis_filter = in_array($_GET['jenis'] ?? '', JENIS_LAYANAN, true) ? $_GET['jenis'] : '';
+$halaman = max(1, (int)($_GET['hal'] ?? 1));
 
-$sql = 'SELECT p.*, w.nama_wbp, w.bin_binti, w.blok, w.kategori FROM pendaftaran p JOIN wbp w ON w.id = p.wbp_id ';
-if ($cari !== '') {
+$where = [];
+$types = '';
+$params = [];
+if ($mode === 'cari') {
     $pola = '%' . addcslashes($cari, '%_\\') . '%';
-    $stmt = $conn->prepare($sql . 'WHERE p.kode_booking LIKE ? OR p.nama_ketua LIKE ? OR p.nomor_identitas LIKE ? OR w.nama_wbp LIKE ?
-        ORDER BY p.tanggal_kunjungan DESC, p.sesi LIMIT 100');
-    $stmt->bind_param('ssss', $pola, $pola, $pola, $pola);
+    $where[] = '(p.kode_booking LIKE ? OR p.nama_ketua LIKE ? OR p.nomor_identitas LIKE ? OR w.nama_wbp LIKE ?)';
+    $types .= 'ssss';
+    array_push($params, $pola, $pola, $pola, $pola);
+    $urutan = 'p.tanggal_kunjungan DESC, p.sesi';
+} elseif ($mode === 'semua') {
+    if ($periode === 'mendatang') {
+        $where[] = 'p.tanggal_kunjungan >= ?';
+        $urutan = 'p.tanggal_kunjungan, p.sesi, p.created_at';
+    } elseif ($periode === 'lewat') {
+        $where[] = 'p.tanggal_kunjungan < ?';
+        $urutan = 'p.tanggal_kunjungan DESC, p.sesi';
+    } else {
+        $urutan = 'p.created_at DESC';
+    }
+    if ($periode !== 'semua') {
+        $types .= 's';
+        $params[] = $hari_ini;
+    }
 } else {
-    $stmt = $conn->prepare($sql . 'WHERE p.tanggal_kunjungan = ? ORDER BY p.sesi, p.jenis_layanan, p.created_at');
-    $stmt->bind_param('s', $tanggal);
+    $where[] = 'p.tanggal_kunjungan = ?';
+    $types .= 's';
+    $params[] = $tanggal;
+    $urutan = 'p.sesi, p.jenis_layanan, p.created_at';
 }
+if ($mode !== 'tanggal' && $jenis_filter !== '') {
+    $where[] = 'p.jenis_layanan = ?';
+    $types .= 's';
+    $params[] = $jenis_filter;
+}
+$sql_where = 'FROM pendaftaran p JOIN wbp w ON w.id = p.wbp_id' . ($where ? ' WHERE ' . implode(' AND ', $where) : '');
+
+$stmt = $conn->prepare("SELECT COUNT(*), COALESCE(SUM(p.jumlah_pengunjung), 0) $sql_where");
+if ($types) $stmt->bind_param($types, ...$params);
+$stmt->execute();
+[$total_rombongan, $total_orang] = array_map('intval', $stmt->get_result()->fetch_row());
+
+$jumlah_halaman = $mode === 'tanggal' ? 1 : max(1, (int)ceil($total_rombongan / PER_HALAMAN_DASHBOARD));
+$halaman = min($halaman, $jumlah_halaman);
+$batas = $mode === 'tanggal' ? '' : ' LIMIT ' . PER_HALAMAN_DASHBOARD . ' OFFSET ' . (($halaman - 1) * PER_HALAMAN_DASHBOARD);
+$stmt = $conn->prepare("SELECT p.*, w.nama_wbp, w.bin_binti, w.blok, w.kategori $sql_where ORDER BY $urutan$batas");
+if ($types) $stmt->bind_param($types, ...$params);
 $stmt->execute();
 $daftar = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 
@@ -30,38 +74,72 @@ if ($daftar) {
 }
 
 $rekap = [];
-foreach (JENIS_LAYANAN as $jenis) {
-    $rekap[$jenis] = kuota_terisi($conn, $tanggal, $tanggal, $jenis)[$tanggal] ?? [];
+if ($mode === 'tanggal') {
+    foreach (JENIS_LAYANAN as $jenis) {
+        $rekap[$jenis] = kuota_terisi($conn, $tanggal, $tanggal, $jenis)[$tanggal] ?? [];
+    }
 }
-$total_rombongan = $cari === '' ? count($daftar) : null;
-$total_orang = $cari === '' ? array_sum(array_column($daftar, 'jumlah_pengunjung')) : null;
+
+$url = function (array $ubah) use ($mode, $tanggal, $periode, $jenis_filter, $cari) {
+    $q = array_filter(array_merge(['mode' => $mode === 'tanggal' ? '' : 'semua', 'tanggal' => $mode === 'tanggal' ? $tanggal : '',
+        'periode' => $mode === 'semua' ? $periode : '', 'jenis' => $jenis_filter, 'q' => $cari], $ubah), 'strlen');
+    return 'index.php' . ($q ? '?' . http_build_query($q) : '');
+};
+$judul = ['tanggal' => 'Pendaftaran ' . tanggal_indo($tanggal), 'semua' => 'Semua Pendaftaran — ' . PERIODE[$periode], 'cari' => 'Hasil Pencarian "' . $cari . '"'][$mode];
 
 $judul_halaman = 'Dashboard Petugas';
 $menu_aktif = 'dashboard';
 require __DIR__ . '/../includes/admin-header.php';
 $dok = fn($f) => 'dokumen.php?f=' . urlencode($f);
+$tab = 'px-4 py-2 rounded-lg text-label-lg inline-flex items-center gap-1.5';
 ?>
-<div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-  <div>
-    <h1 class="text-headline-md font-bold text-primary">Pendaftaran <?= $cari !== '' ? 'Hasil Pencarian' : e(tanggal_indo($tanggal)) ?></h1>
-    <p class="text-body-sm text-on-surface-variant">Halaman diperbarui otomatis setiap 60 detik.</p>
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+  <div class="inline-flex p-1 bg-white border border-surface-container-high rounded-xl">
+    <a href="index.php" class="<?= $tab ?> <?= $mode === 'tanggal' ? 'bg-primary text-white font-bold' : 'text-on-surface-variant' ?>"><span class="material-symbols-outlined text-[18px]">today</span>Per Tanggal</a>
+    <a href="index.php?mode=semua" class="<?= $tab ?> <?= $mode === 'semua' ? 'bg-primary text-white font-bold' : 'text-on-surface-variant' ?>"><span class="material-symbols-outlined text-[18px]">list</span>Semua Pendaftaran</a>
   </div>
   <form class="flex flex-wrap gap-2" method="get">
-    <input type="date" name="tanggal" value="<?= e($tanggal) ?>" class="h-10 px-3 rounded-lg border border-outline-variant bg-white" onchange="this.form.q.value='';this.form.submit()">
     <input type="search" name="q" value="<?= e($cari) ?>" placeholder="Kode booking / nama / NIK / WBP" class="h-10 px-3 rounded-lg border border-outline-variant bg-white w-64">
     <button class="h-10 px-4 rounded-lg bg-primary text-white font-bold inline-flex items-center gap-1"><span class="material-symbols-outlined text-[18px]">search</span>Cari</button>
   </form>
 </div>
 
-<?php if ($cari === ''): ?>
+<div class="flex flex-col md:flex-row md:items-end justify-between gap-3 mb-6">
+  <div>
+    <h1 class="text-headline-md font-bold text-primary"><?= e($judul) ?></h1>
+    <p class="text-body-sm text-on-surface-variant">Halaman diperbarui otomatis setiap 60 detik.</p>
+  </div>
+  <?php if ($mode === 'tanggal'): ?>
+    <form method="get" class="flex items-center gap-2">
+      <label class="text-label-md text-on-surface-variant" for="tgl">Tanggal kunjungan</label>
+      <input id="tgl" type="date" name="tanggal" value="<?= e($tanggal) ?>" class="h-10 px-3 rounded-lg border border-outline-variant bg-white" onchange="this.form.submit()">
+    </form>
+  <?php else: ?>
+    <div class="flex flex-wrap items-center gap-2">
+      <?php if ($mode === 'semua'): ?>
+        <div class="inline-flex p-1 bg-surface-container-low rounded-lg text-label-md">
+          <?php foreach (PERIODE as $kunci => $label): ?>
+            <a href="<?= e($url(['periode' => $kunci, 'hal' => ''])) ?>" class="px-3 py-1.5 rounded-md <?= $periode === $kunci ? 'bg-primary text-white' : 'text-on-surface-variant' ?>"><?= e($label) ?></a>
+          <?php endforeach; ?>
+        </div>
+      <?php endif; ?>
+      <div class="inline-flex p-1 bg-surface-container-low rounded-lg text-label-md">
+        <?php foreach (array_merge([''], JENIS_LAYANAN) as $j): ?>
+          <a href="<?= e($url(['jenis' => $j, 'hal' => ''])) ?>" class="px-3 py-1.5 rounded-md <?= $jenis_filter === $j ? 'bg-primary text-white' : 'text-on-surface-variant' ?>"><?= e($j ?: 'Semua layanan') ?></a>
+        <?php endforeach; ?>
+      </div>
+    </div>
+  <?php endif; ?>
+</div>
+
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
   <div class="bg-white rounded-2xl border border-surface-container-high p-4"><span class="block text-label-sm text-on-surface-variant uppercase">Rombongan</span><span class="text-headline-lg font-extrabold text-primary tabular"><?= $total_rombongan ?></span></div>
   <div class="bg-white rounded-2xl border border-surface-container-high p-4"><span class="block text-label-sm text-on-surface-variant uppercase">Total Pengunjung</span><span class="text-headline-lg font-extrabold text-primary tabular"><?= $total_orang ?></span></div>
-  <?php foreach (JENIS_LAYANAN as $jenis): ?>
+  <?php foreach ($rekap as $jenis => $isi_sesi): ?>
     <div class="bg-white rounded-2xl border border-surface-container-high p-4">
       <span class="block text-label-sm text-on-surface-variant uppercase mb-2"><?= e($jenis) ?> per Sesi</span>
       <div class="grid grid-cols-4 gap-1 text-center">
-        <?php foreach (SESI_KUNJUNGAN as $no => $s): $isi = $rekap[$jenis][$no] ?? 0; ?>
+        <?php foreach (SESI_KUNJUNGAN as $no => $s): $isi = $isi_sesi[$no] ?? 0; ?>
           <div class="rounded-lg py-1 <?= $isi >= KUOTA_PER_SESI ? 'bg-error-container text-on-error-container' : 'bg-surface-container-low text-primary' ?>">
             <span class="block text-label-sm">S<?= $no ?></span><span class="font-bold tabular"><?= $isi ?>/<?= KUOTA_PER_SESI ?></span>
           </div>
@@ -70,22 +148,27 @@ $dok = fn($f) => 'dokumen.php?f=' . urlencode($f);
     </div>
   <?php endforeach; ?>
 </div>
-<?php endif; ?>
 
 <?php if (!$daftar): ?>
-  <div class="bg-white rounded-2xl border border-surface-container-high p-8 text-center text-on-surface-variant">Belum ada pendaftaran.</div>
+  <div class="bg-white rounded-2xl border border-surface-container-high p-8 text-center text-on-surface-variant">
+    Belum ada pendaftaran<?= $mode === 'tanggal' ? ' untuk tanggal ini.' : '.' ?>
+    <?php if ($mode === 'tanggal'): ?><a href="index.php?mode=semua" class="block mt-2 text-primary underline">Lihat semua pendaftaran</a><?php endif; ?>
+  </div>
 <?php else: ?>
 <div class="space-y-3">
   <?php foreach ($daftar as $d): ?>
     <details class="bg-white rounded-2xl border border-surface-container-high group">
-      <summary class="cursor-pointer list-none p-4 grid grid-cols-2 md:grid-cols-[180px_1fr_1fr_140px_auto] gap-3 items-center">
+      <summary class="cursor-pointer list-none p-4 grid grid-cols-2 md:grid-cols-[180px_1fr_1fr_170px_auto] gap-3 items-center">
         <span>
           <span class="block font-bold text-primary tabular"><?= e($d['kode_booking']) ?></span>
           <span class="text-body-sm text-on-surface-variant"><?= e($d['jenis_layanan']) ?> • Sesi <?= (int)$d['sesi'] ?></span>
         </span>
         <span><span class="block font-semibold"><?= e($d['nama_ketua']) ?></span><span class="text-body-sm text-on-surface-variant"><?= e($d['hubungan']) ?> • <?= (int)$d['jumlah_pengunjung'] ?> orang</span></span>
         <span><span class="block font-semibold"><?= e(trim($d['nama_wbp'] . ' ' . $d['bin_binti'])) ?></span><span class="text-body-sm text-on-surface-variant"><?= e($d['kategori']) ?> • Blok <?= e($d['blok'] ?: '-') ?></span></span>
-        <span class="text-body-sm text-on-surface-variant"><?= $cari !== '' ? e(tanggal_indo($d['tanggal_kunjungan'])) : e(SESI_KUNJUNGAN[(int)$d['sesi']]['label']) . ' WIB' ?></span>
+        <span class="text-body-sm">
+          <?php if ($mode !== 'tanggal'): ?><span class="block font-semibold <?= $d['tanggal_kunjungan'] < $hari_ini ? 'text-on-surface-variant' : 'text-primary' ?>"><?= e(tanggal_indo($d['tanggal_kunjungan'])) ?></span><?php endif; ?>
+          <span class="text-on-surface-variant"><?= e(SESI_KUNJUNGAN[(int)$d['sesi']]['label']) ?> WIB</span>
+        </span>
         <span class="flex items-center gap-2 justify-end">
           <a href="../print.php?kode=<?= urlencode($d['kode_booking']) ?>" target="_blank" class="inline-flex items-center gap-1 h-9 px-3 rounded-lg bg-primary text-white text-label-md" onclick="event.stopPropagation()"><span class="material-symbols-outlined text-[18px]">print</span>Cetak</a>
           <span class="material-symbols-outlined text-on-surface-variant group-open:rotate-180 transition-transform">expand_more</span>
@@ -112,6 +195,14 @@ $dok = fn($f) => 'dokumen.php?f=' . urlencode($f);
     </details>
   <?php endforeach; ?>
 </div>
+<?php if ($jumlah_halaman > 1): ?>
+  <nav class="mt-4 flex flex-wrap items-center gap-1">
+    <span class="text-body-sm text-on-surface-variant mr-2">Halaman</span>
+    <?php for ($h = 1; $h <= $jumlah_halaman; $h++): ?>
+      <a href="<?= e($url(['hal' => $h])) ?>" class="min-w-9 h-9 px-2 inline-flex items-center justify-center rounded-lg <?= $h === $halaman ? 'bg-primary text-white' : 'bg-white border border-surface-container-high text-primary' ?>"><?= $h ?></a>
+    <?php endfor; ?>
+  </nav>
+<?php endif; ?>
 <?php endif; ?>
 <script>
   setTimeout(function () {
