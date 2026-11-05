@@ -1,8 +1,5 @@
+config.db.php
 /uploads/*
-!uploads/.gitkeep
-/error.log
-.env
-config.local.php
-.DS_Store
-node_modules/
-*.log
+!/uploads/.gitkeep
+!/uploads/.htaccess
+/logs/

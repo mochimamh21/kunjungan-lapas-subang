@@ -1,34 +1,32 @@
 <?php
-// config.php
-// LAPAS Subang Registration System Configuration
+date_default_timezone_set('Asia/Jakarta');
+ini_set('display_errors', '0');
+error_reporting(E_ALL);
 
-session_start();
+session_start([
+    'cookie_httponly' => true,
+    'cookie_samesite' => 'Lax',
+    'cookie_secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+]);
 
-// Database credentials (Hostinger)
-define('DB_HOST', 'localhost');
-define('DB_USER', 'user_kunjp');
-define('DB_PASS', ''); // TODO: Enter password from Hostinger
-define('DB_NAME', 'kunji_lpsubang');
+require_once __DIR__ . '/functions.php';
 
-// Database connection
-$conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME);
-
-// Check connection
-if ($conn->connect_error) {
-    die('❌ Koneksi database gagal: ' . $conn->connect_error);
+if (!is_file(__DIR__ . '/config.db.php')) {
+    http_response_code(503);
+    exit('Konfigurasi database belum dibuat. Salin config.db.example.php menjadi config.db.php.');
 }
+require_once __DIR__ . '/config.db.php';
 
-// Set charset to UTF-8
-$conn->set_charset('utf8mb4');
-
-// Define constants
 define('UPLOAD_DIR', __DIR__ . '/uploads/');
-define('MAX_FILE_SIZE', 2 * 1024 * 1024); // 2MB
-define('ALLOWED_TYPES', ['image/jpeg', 'image/png', 'application/pdf']);
+define('LOGO_URL', 'https://lh3.googleusercontent.com/aida-public/AB6AXuBcv_FHk5cDZxPmdFtujuZp8wt8PaWyxtY5BPTeSD9bP9j3INEO5_63y9QqYHv_9XEtyG79Uss5SPpO4eAV7Br__4DwF9_O7zsfB6cCkc_l5c5YytMAMozGMLuf_A1lgwXG6qf1nS0_tcyOS10UDztMKvEJuWjGmGgx1YakMYDM8X-1f9qShwfhWa8yaN_jphlXJicK1nq-3lUbpOrHeGAhqFvpMvLBTAQKqRGDERM');
 
-// Environment
-define('SITE_NAME', 'LAPAS Kelas IIA Subang - Sistem Pendaftaran Kunjungan');
-
-// Success message
-// echo "✅ Koneksi database berhasil!";
-?>
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+try {
+    $conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME);
+    $conn->set_charset('utf8mb4');
+    $conn->query("SET time_zone = '+07:00'");
+} catch (mysqli_sql_exception $e) {
+    log_error('Koneksi database gagal: ' . $e->getMessage());
+    http_response_code(503);
+    exit('Layanan sedang tidak tersedia. Silakan coba beberapa saat lagi.');
+}

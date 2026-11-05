@@ -1,150 +1,53 @@
 <?php
-// api/get-slots.php
-// Slot Availability Checker API
-// GET /api/get-slots.php?tanggal=YYYY-MM-DD&wbp_id=<id>
-
-// Include dependencies
+// Kalender 14 hari ke depan beserta sisa kuota tiap sesi.
 require_once __DIR__ . '/../config.php';
-require_once __DIR__ . '/../functions.php';
 
-// Set response header
-header('Content-Type: application/json; charset=utf-8');
+$wbp_id = (int)($_GET['wbp_id'] ?? 0);
+$jenis = $_GET['jenis'] ?? '';
 
-// Validate request method
-if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
-    json_response(false, 'Metode tidak diizinkan. Gunakan GET request.', []);
+if (!in_array($jenis, JENIS_LAYANAN, true)) {
+    json_response(false, 'Jenis layanan tidak valid.');
 }
 
-// Get and validate parameters
-$tanggal = isset($_GET['tanggal']) ? trim($_GET['tanggal']) : null;
-$wbp_id = isset($_GET['wbp_id']) ? intval($_GET['wbp_id']) : null;
-
-// Validate tanggal format
-if (!$tanggal || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal)) {
-    json_response(false, 'Parameter tanggal harus format YYYY-MM-DD', []);
+$stmt = $conn->prepare('SELECT kategori FROM wbp WHERE id = ?');
+$stmt->bind_param('i', $wbp_id);
+$stmt->execute();
+$wbp = $stmt->get_result()->fetch_assoc();
+if (!$wbp) {
+    json_response(false, 'Pilih WBP terlebih dahulu.');
 }
 
-// Validate wbp_id
-if (!$wbp_id || $wbp_id <= 0) {
-    json_response(false, 'Parameter wbp_id harus integer positif', []);
-}
+$awal = date('Y-m-d');
+$akhir = date('Y-m-d', strtotime('+' . BATAS_HARI_PENDAFTARAN . ' days'));
+$terisi = kuota_terisi($conn, $awal, $akhir, $jenis);
+$tutup = jadwal_ditutup($conn, $awal, $akhir, $jenis);
+$hari_ok = hari_diizinkan($jenis, $wbp['kategori']);
 
-// Validate date is not in the past
-$tanggal_ts = strtotime($tanggal);
-if ($tanggal_ts === false || $tanggal_ts < strtotime('today')) {
-    json_response(false, 'Tanggal tidak valid atau sudah berlalu', []);
-}
-
-// Get WBP kategori from database
-$stmt = $conn->prepare("SELECT id, kategori FROM wbp WHERE id = ?");
-if (!$stmt) {
-    log_error("Prepare failed: " . $conn->error);
-    json_response(false, 'Terjadi kesalahan pada server', []);
-}
-
-$stmt->bind_param("i", $wbp_id);
-if (!$stmt->execute()) {
-    log_error("Execute failed: " . $stmt->error);
-    json_response(false, 'Terjadi kesalahan pada server', []);
-}
-
-$result = $stmt->get_result();
-if ($result->num_rows === 0) {
-    $stmt->close();
-    json_response(false, 'WBP tidak ditemukan', []);
-}
-
-$wbp = $result->fetch_assoc();
-$kategori = $wbp['kategori'];
-$stmt->close();
-
-// Validate day of week matches kategori
-$day_of_week = date('N', $tanggal_ts); // 1=Monday, 7=Sunday
-
-$allowed_days = [];
-switch ($kategori) {
-    case 'Narapidana':
-        $allowed_days = [2, 4, 6]; // Tuesday, Thursday, Saturday
-        break;
-    case 'Tahanan':
-        $allowed_days = [1, 3]; // Monday, Wednesday
-        break;
-    case 'Penitipan Barang':
-        $allowed_days = [1, 2, 3, 4, 5, 6, 7]; // Every day
-        break;
-}
-
-if (!in_array($day_of_week, $allowed_days)) {
-    json_response(false, 'Tanggal tidak sesuai dengan jadwal kategori ' . $kategori, []);
-}
-
-// Get available slots from jadwal_kunjungan
-$stmt = $conn->prepare("
-    SELECT id, jam, kapasitas_max
-    FROM jadwal_kunjungan
-    WHERE tanggal = ? AND kategori = ? AND is_active = 1
-    ORDER BY jam ASC
-");
-
-if (!$stmt) {
-    log_error("Prepare failed: " . $conn->error);
-    json_response(false, 'Terjadi kesalahan pada server', []);
-}
-
-$stmt->bind_param("ss", $tanggal, $kategori);
-if (!$stmt->execute()) {
-    log_error("Execute failed: " . $stmt->error);
-    json_response(false, 'Terjadi kesalahan pada server', []);
-}
-
-$result = $stmt->get_result();
-$slots = [];
-
-while ($row = $result->fetch_assoc()) {
-    // Count booked seats for this slot
-    $count_stmt = $conn->prepare("
-        SELECT SUM(jumlah_pengunjung) as booked_count
-        FROM pendaftaran
-        WHERE tanggal_kunjungan = ?
-        AND DATE_FORMAT(jam_kunjungan, '%H:%i:%s') = ?
-        AND wbp_id = ?
-        AND status = 'Registered'
-    ");
-
-    if (!$count_stmt) {
-        log_error("Prepare failed: " . $conn->error);
-        continue;
+$kalender = [];
+for ($i = 0; $i <= BATAS_HARI_PENDAFTARAN; $i++) {
+    $tanggal = date('Y-m-d', strtotime("+$i days"));
+    $iso = (int)date('N', strtotime($tanggal));
+    $diizinkan = in_array($iso, $hari_ok, true) && !isset($tutup[$tanggal][0]);
+    $sesi = [];
+    foreach (SESI_KUNJUNGAN as $no => $info) {
+        $sisa = KUOTA_PER_SESI - ($terisi[$tanggal][$no] ?? 0);
+        $keterangan = null;
+        if (isset($tutup[$tanggal][$no])) {
+            $keterangan = 'Ditutup: ' . $tutup[$tanggal][$no];
+        } elseif (sesi_sudah_lewat($tanggal, $no)) {
+            $keterangan = 'Sesi sudah lewat';
+        } elseif ($sisa <= 0) {
+            $keterangan = 'Kuota penuh';
+        }
+        $sesi[] = ['sesi' => $no, 'jam' => $info['label'], 'sisa' => max(0, $sisa), 'kapasitas' => KUOTA_PER_SESI, 'keterangan' => $keterangan];
     }
-
-    $count_stmt->bind_param("ssi", $tanggal, $row['jam'], $wbp_id);
-    if (!$count_stmt->execute()) {
-        log_error("Execute failed: " . $count_stmt->error);
-        $count_stmt->close();
-        continue;
-    }
-
-    $count_result = $count_stmt->get_result();
-    $count_row = $count_result->fetch_assoc();
-    $booked_count = (int)($count_row['booked_count'] ?? 0);
-    $count_stmt->close();
-
-    // Calculate remaining capacity
-    $sisa = max(0, $row['kapasitas_max'] - $booked_count);
-
-    // Add to slots array
-    $slots[] = [
-        'jam' => $row['jam'],
-        'kapasitas' => $row['kapasitas_max'],
-        'sisa' => $sisa
+    $kalender[] = [
+        'tanggal' => $tanggal,
+        'label' => tanggal_indo($tanggal),
+        'diizinkan' => $diizinkan,
+        'keterangan_tutup' => $tutup[$tanggal][0] ?? null,
+        'sesi' => $sesi,
     ];
 }
 
-$stmt->close();
-
-// Return response
-if (count($slots) === 0) {
-    json_response(false, 'Slot tidak ditemukan untuk tanggal dan kategori tersebut', []);
-}
-
-json_response(true, 'Slot ditemukan', $slots);
-?>
+json_response(true, 'OK', ['kategori' => $wbp['kategori'], 'kalender' => $kalender]);

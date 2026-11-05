@@ -1,99 +1,185 @@
 <?php
-// functions.php
-// Helper functions untuk LAPAS Subang Registration System
+const SESI_KUNJUNGAN = [
+    1 => ['mulai' => '08:00', 'label' => '08.00 - 08.45'],
+    2 => ['mulai' => '09:00', 'label' => '09.00 - 09.45'],
+    3 => ['mulai' => '10:00', 'label' => '10.00 - 10.45'],
+    4 => ['mulai' => '11:00', 'label' => '11.00 - 11.45'],
+];
+const KUOTA_PER_SESI = 10;
+const MAKS_ROMBONGAN = 5;
+const BATAS_HARI_PENDAFTARAN = 14;
+const MAKS_UKURAN_FILE = 2 * 1024 * 1024;
+const JENIS_LAYANAN = ['Kunjungan', 'Penitipan Barang'];
+const KATEGORI_WBP = ['Narapidana', 'Tahanan'];
+const STATUS_WBP = ['Tersedia', 'Isolasi', 'Tidak Tersedia'];
+const JENIS_IDENTITAS = ['KTP', 'Kartu Pelajar', 'SIM', 'Paspor'];
+const HUBUNGAN = ['Istri', 'Suami', 'Orang Tua', 'Anak', 'Saudara', 'Keluarga Lainnya', 'Kuasa Hukum', 'Teman'];
+const TIPE_FILE_DIIZINKAN = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'application/pdf' => 'pdf'];
 
-// Error logging
-function log_error($message) {
-    $log_file = __DIR__ . '/error.log';
-    $timestamp = date('Y-m-d H:i:s');
-    file_put_contents($log_file, "[$timestamp] $message\n", FILE_APPEND);
+function e($value) {
+    return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 }
 
-// Safe redirect
+function log_error($message) {
+    $dir = __DIR__ . '/logs';
+    if (!is_dir($dir)) {
+        mkdir($dir, 0755, true);
+    }
+    file_put_contents($dir . '/error.log', '[' . date('Y-m-d H:i:s') . "] $message\n", FILE_APPEND);
+}
+
 function redirect($url) {
     header('Location: ' . $url);
     exit;
 }
 
-// JSON response
 function json_response($success, $message, $data = []) {
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode([
-        'success' => (bool)$success,
-        'message' => $message,
-        'data' => $data
-    ]);
+    echo json_encode(['success' => (bool)$success, 'message' => $message, 'data' => $data]);
     exit;
 }
 
-// Sanitize input
-function clean_input($data) {
-    return htmlspecialchars(trim($data), ENT_QUOTES, 'UTF-8');
+function csrf_token() {
+    if (empty($_SESSION['csrf'])) {
+        $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION['csrf'];
 }
 
-// Hash filename for uploads
-function hash_filename($original) {
-    $hash = md5(uniqid() . time());
-    $ext = pathinfo($original, PATHINFO_EXTENSION);
-    return $hash . '.' . $ext;
+function csrf_valid($token) {
+    return is_string($token) && !empty($_SESSION['csrf']) && hash_equals($_SESSION['csrf'], $token);
 }
 
-// Validate NIK (16 digits)
-function validate_nik($nik) {
-    return preg_match('/^\d{16}$/', $nik);
+function tanggal_indo($ymd) {
+    $hari = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+    $bulan = [1 => 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    $t = strtotime($ymd);
+    return $hari[(int)date('w', $t)] . ', ' . (int)date('j', $t) . ' ' . $bulan[(int)date('n', $t)] . ' ' . date('Y', $t);
 }
 
-// Validate Whatsapp
-function validate_whatsapp($phone) {
-    $phone = preg_replace('/[^0-9]/', '', $phone);
-    return strlen($phone) >= 10 && strlen($phone) <= 13;
+// ISO weekday: 1 = Senin ... 7 = Minggu
+function hari_diizinkan($jenis_layanan, $kategori_wbp) {
+    if ($jenis_layanan === 'Penitipan Barang') {
+        return [1, 2, 3, 4, 5, 6, 7];
+    }
+    return $kategori_wbp === 'Tahanan' ? [1, 3] : [2, 4, 6];
 }
 
-// Format date in Indonesian
-function format_date_id($date_string) {
-    $date = strtotime($date_string);
-    $months = [
-        'January' => 'Januari', 'February' => 'Februari', 'March' => 'Maret',
-        'April' => 'April', 'May' => 'Mei', 'June' => 'Juni',
-        'July' => 'Juli', 'August' => 'Agustus', 'September' => 'September',
-        'October' => 'Oktober', 'November' => 'November', 'December' => 'Desember'
-    ];
-    $days = [
-        'Monday' => 'Senin', 'Tuesday' => 'Selasa', 'Wednesday' => 'Rabu',
-        'Thursday' => 'Kamis', 'Friday' => 'Jumat', 'Saturday' => 'Sabtu',
-        'Sunday' => 'Minggu'
-    ];
-
-    $day_name = $days[date('l', $date)];
-    $month_name = $months[date('F', $date)];
-    $day = date('d', $date);
-    $year = date('Y', $date);
-
-    return "$day_name, $day $month_name $year";
+function kategori_kunjungan_hari_ini($iso_weekday) {
+    if (in_array($iso_weekday, [2, 4, 6], true)) return 'Narapidana';
+    if (in_array($iso_weekday, [1, 3], true)) return 'Tahanan';
+    return null;
 }
 
-// Generate Kode Booking (LAP-YYYYMMDD-XXXXX)
-function generate_kode_booking() {
-    global $conn;
-
-    $today = date('Ymd');
-    $prefix = 'LAP-' . $today . '-';
-
-    // Get max counter for today
-    $query = "SELECT MAX(CAST(SUBSTRING(kode_booking, -5) AS UNSIGNED)) as max_count
-              FROM pendaftaran
-              WHERE DATE(created_at) = CURDATE()";
-    $result = $conn->query($query);
-    $row = $result->fetch_assoc();
-    $next_count = ($row['max_count'] ?? 0) + 1;
-
-    return $prefix . str_pad($next_count, 5, '0', STR_PAD_LEFT);
+function sesi_sudah_lewat($tanggal, $sesi) {
+    return strtotime($tanggal . ' ' . SESI_KUNJUNGAN[$sesi]['mulai']) <= time();
 }
 
-// Check admin session
-function check_admin_session() {
-    if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'petugas') {
+function kuota_terisi($conn, $tanggal_awal, $tanggal_akhir, $jenis_layanan) {
+    $stmt = $conn->prepare('SELECT tanggal_kunjungan, sesi, SUM(jumlah_pengunjung) AS terisi FROM pendaftaran
+        WHERE tanggal_kunjungan BETWEEN ? AND ? AND jenis_layanan = ? GROUP BY tanggal_kunjungan, sesi');
+    $stmt->bind_param('sss', $tanggal_awal, $tanggal_akhir, $jenis_layanan);
+    $stmt->execute();
+    $hasil = [];
+    foreach ($stmt->get_result() as $row) {
+        $hasil[$row['tanggal_kunjungan']][(int)$row['sesi']] = (int)$row['terisi'];
+    }
+    return $hasil;
+}
+
+// Hasil: [tanggal][sesi|0 = seharian] => alasan
+function jadwal_ditutup($conn, $tanggal_awal, $tanggal_akhir, $jenis_layanan) {
+    $stmt = $conn->prepare('SELECT tanggal, sesi, alasan FROM jadwal_tutup
+        WHERE tanggal BETWEEN ? AND ? AND (jenis_layanan IS NULL OR jenis_layanan = ?)');
+    $stmt->bind_param('sss', $tanggal_awal, $tanggal_akhir, $jenis_layanan);
+    $stmt->execute();
+    $hasil = [];
+    foreach ($stmt->get_result() as $row) {
+        $hasil[$row['tanggal']][(int)($row['sesi'] ?? 0)] = $row['alasan'] ?: 'Ditutup';
+    }
+    return $hasil;
+}
+
+// Mengembalikan pesan kesalahan, atau null jika tanggal & sesi bisa dipesan.
+function cek_jadwal($conn, $tanggal, $sesi, $jenis_layanan, $kategori_wbp, $jumlah_orang) {
+    $hari_ini = date('Y-m-d');
+    $batas = date('Y-m-d', strtotime('+' . BATAS_HARI_PENDAFTARAN . ' days'));
+    if ($tanggal < $hari_ini || $tanggal > $batas) {
+        return 'Tanggal kunjungan harus antara hari ini dan ' . BATAS_HARI_PENDAFTARAN . ' hari ke depan.';
+    }
+    if (!in_array((int)date('N', strtotime($tanggal)), hari_diizinkan($jenis_layanan, $kategori_wbp), true)) {
+        return 'Tanggal tersebut bukan jadwal ' . strtolower($jenis_layanan) . ' untuk ' . $kategori_wbp . '.';
+    }
+    if (sesi_sudah_lewat($tanggal, $sesi)) {
+        return 'Sesi yang dipilih sudah dimulai. Silakan pilih sesi lain.';
+    }
+    $tutup = jadwal_ditutup($conn, $tanggal, $tanggal, $jenis_layanan);
+    if (isset($tutup[$tanggal][0]) || isset($tutup[$tanggal][$sesi])) {
+        return 'Sesi ditutup: ' . ($tutup[$tanggal][$sesi] ?? $tutup[$tanggal][0]);
+    }
+    $terisi = kuota_terisi($conn, $tanggal, $tanggal, $jenis_layanan)[$tanggal][$sesi] ?? 0;
+    $sisa = KUOTA_PER_SESI - $terisi;
+    if ($sisa < $jumlah_orang) {
+        return "Kuota sesi tidak cukup. Sisa $sisa orang, rombongan Anda $jumlah_orang orang.";
+    }
+    return null;
+}
+
+function nomor_identitas_valid($jenis, $nomor) {
+    if ($jenis === 'KTP') {
+        return (bool)preg_match('/^\d{16}$/', $nomor);
+    }
+    return (bool)preg_match('/^[A-Za-z0-9\-]{4,30}$/', $nomor);
+}
+
+function normalisasi_whatsapp($nomor) {
+    $angka = preg_replace('/\D/', '', $nomor);
+    if (strpos($angka, '62') === 0) {
+        $angka = '0' . substr($angka, 2);
+    }
+    return preg_match('/^08\d{8,12}$/', $angka) ? $angka : null;
+}
+
+// Disimpan di luar akses publik (uploads/.htaccess menolak semua request).
+function simpan_dokumen(array $file) {
+    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+        throw new RuntimeException('Foto/berkas identitas wajib diunggah.');
+    }
+    if ($file['size'] > MAKS_UKURAN_FILE) {
+        throw new RuntimeException('Ukuran berkas maksimal 2 MB.');
+    }
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
+    if (!isset(TIPE_FILE_DIIZINKAN[$mime])) {
+        throw new RuntimeException('Berkas harus berformat JPG, PNG, atau PDF.');
+    }
+    $nama = bin2hex(random_bytes(16)) . '.' . TIPE_FILE_DIIZINKAN[$mime];
+    if (!move_uploaded_file($file['tmp_name'], UPLOAD_DIR . $nama)) {
+        throw new RuntimeException('Gagal menyimpan berkas. Silakan coba lagi.');
+    }
+    return $nama;
+}
+
+// Dipanggil saat GET_LOCK aktif sehingga nomor urut tidak bentrok.
+function generate_kode_booking($conn) {
+    $prefix = 'LAP-' . date('Ymd') . '-';
+    $pola = $prefix . '%';
+    $stmt = $conn->prepare('SELECT COUNT(*) FROM pendaftaran WHERE kode_booking LIKE ?');
+    $stmt->bind_param('s', $pola);
+    $stmt->execute();
+    $urut = (int)$stmt->get_result()->fetch_row()[0] + 1;
+    return $prefix . str_pad((string)$urut, 5, '0', STR_PAD_LEFT);
+}
+
+function petugas_login() {
+    return !empty($_SESSION['petugas_id']);
+}
+
+function wajib_login_petugas() {
+    if (!petugas_login()) {
         redirect('login.php');
     }
 }
-?>
+
+function boleh_lihat_bukti($kode) {
+    return petugas_login() || in_array($kode, $_SESSION['bukti_diizinkan'] ?? [], true);
+}

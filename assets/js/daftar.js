@@ -1,0 +1,329 @@
+(function () {
+  const form = document.getElementById('form-daftar');
+  const $ = (id) => document.getElementById(id);
+  const MAKS = window.MAKS_ROMBONGAN || 5;
+  let kalenderData = [];
+  let tanggalTerpilih = null;
+
+  // ---------- Rombongan ----------
+  const daftarPengikut = $('daftar-pengikut');
+
+  function jumlahRombongan() {
+    return 1 + daftarPengikut.querySelectorAll('.pengikut').length;
+  }
+
+  function perbaruiRombongan() {
+    const jumlah = jumlahRombongan();
+    daftarPengikut.querySelectorAll('.pengikut').forEach((el, i) => {
+      el.querySelector('.nomor-pengikut').textContent = i + 2;
+    });
+    $('jumlah-rombongan').textContent = jumlah + ' dari ' + MAKS + ' orang';
+    $('pengikut-kosong').classList.toggle('hidden', jumlah > 1);
+    $('tambah-pengikut').classList.toggle('hidden', jumlah >= MAKS);
+    if (tanggalTerpilih) tampilkanSesi(tanggalTerpilih);
+  }
+
+  $('tambah-pengikut').addEventListener('click', () => {
+    if (jumlahRombongan() >= MAKS) return;
+    daftarPengikut.appendChild($('template-pengikut').content.cloneNode(true));
+    perbaruiRombongan();
+  });
+
+  daftarPengikut.addEventListener('click', (ev) => {
+    const tombol = ev.target.closest('.hapus-pengikut');
+    if (!tombol) return;
+    tombol.closest('.pengikut').remove();
+    perbaruiRombongan();
+  });
+
+  // ---------- Pencarian WBP ----------
+  const inputNama = $('cari_nama_wbp');
+  const inputBin = $('cari_bin_wbp');
+  const saran = $('saran-wbp');
+  let timerCari = null;
+  let hasilCari = [];
+
+  function jadwalkanCari() {
+    clearTimeout(timerCari);
+    timerCari = setTimeout(cariWbp, 300);
+  }
+
+  async function cariWbp() {
+    const q = inputNama.value.trim();
+    if (q.length < 3) {
+      saran.classList.add('hidden');
+      return;
+    }
+    const url = 'api/search-wbp.php?q=' + encodeURIComponent(q) + '&bin=' + encodeURIComponent(inputBin.value.trim());
+    try {
+      const res = await (await fetch(url)).json();
+      hasilCari = res.data || [];
+      saran.replaceChildren();
+      if (!hasilCari.length) {
+        const p = document.createElement('p');
+        p.className = 'p-4 text-body-md text-on-surface-variant';
+        p.textContent = res.message;
+        saran.appendChild(p);
+      }
+      hasilCari.forEach((w, i) => {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.dataset.index = i;
+        item.className = 'w-full text-left px-4 py-3 border-b border-surface-container last:border-0 hover:bg-surface-container-low';
+        const nama = document.createElement('span');
+        nama.className = 'block font-bold text-primary';
+        nama.textContent = w.nama_wbp + (w.bin_binti ? ' ' + w.bin_binti : '');
+        const info = document.createElement('span');
+        info.className = 'block text-body-sm text-on-surface-variant';
+        info.textContent = w.kategori + ' • Blok ' + (w.blok || '-') + (w.status !== 'Tersedia' ? ' • ' + w.status : '');
+        item.append(nama, info);
+        saran.appendChild(item);
+      });
+      saran.classList.remove('hidden');
+    } catch (e) {
+      saran.classList.add('hidden');
+    }
+  }
+
+  inputNama.addEventListener('input', jadwalkanCari);
+  inputBin.addEventListener('input', jadwalkanCari);
+  document.addEventListener('click', (ev) => {
+    if (!saran.contains(ev.target) && ev.target !== inputNama) saran.classList.add('hidden');
+  });
+
+  saran.addEventListener('click', (ev) => {
+    const item = ev.target.closest('button[data-index]');
+    if (!item) return;
+    pilihWbp(hasilCari[Number(item.dataset.index)]);
+  });
+
+  function pilihWbp(w) {
+    saran.classList.add('hidden');
+    if (w.status !== 'Tersedia') {
+      $('modal-wbp-pesan').textContent = 'A.n ' + w.nama_wbp + (w.bin_binti ? ' ' + w.bin_binti : '') +
+        ' sedang dalam status ' + w.status.toLowerCase() +
+        (w.alasan_status ? ' dikarenakan ' + w.alasan_status : '') +
+        '. Pendaftaran belum dapat dilakukan. Silakan hubungi petugas untuk informasi lebih lanjut.';
+      $('modal-wbp').classList.remove('hidden');
+      resetWbp();
+      return;
+    }
+    $('wbp_id').value = w.id;
+    $('wbp-nama').textContent = w.nama_wbp + (w.bin_binti ? ' ' + w.bin_binti : '');
+    $('wbp-kategori').textContent = w.kategori;
+    $('wbp-blok').textContent = w.blok || '-';
+    inputNama.value = w.nama_wbp;
+    inputBin.value = w.bin_binti || '';
+    $('kartu-wbp').classList.remove('hidden');
+    muatJadwal();
+  }
+
+  function resetWbp() {
+    $('wbp_id').value = '';
+    $('kartu-wbp').classList.add('hidden');
+    $('jadwal').classList.add('hidden');
+    $('jadwal-placeholder').classList.remove('hidden');
+    resetPilihanJadwal();
+  }
+
+  $('ganti-wbp').addEventListener('click', () => {
+    resetWbp();
+    inputNama.focus();
+  });
+  $('modal-wbp-tutup').addEventListener('click', () => $('modal-wbp').classList.add('hidden'));
+
+  // ---------- Jadwal ----------
+  function jenisLayanan() {
+    return form.querySelector('input[name="jenis_layanan"]:checked').value;
+  }
+
+  form.querySelectorAll('input[name="jenis_layanan"]').forEach((r) => r.addEventListener('change', () => {
+    if ($('wbp_id').value) muatJadwal();
+  }));
+
+  function resetPilihanJadwal() {
+    tanggalTerpilih = null;
+    $('tanggal_kunjungan').value = '';
+    $('sesi').value = '';
+    $('pilihan-sesi').classList.add('hidden');
+  }
+
+  async function muatJadwal() {
+    resetPilihanJadwal();
+    const url = 'api/get-slots.php?wbp_id=' + encodeURIComponent($('wbp_id').value) + '&jenis=' + encodeURIComponent(jenisLayanan());
+    try {
+      const res = await (await fetch(url)).json();
+      if (!res.success) throw new Error(res.message);
+      kalenderData = res.data.kalender;
+      gambarKalender();
+      $('jadwal-placeholder').classList.add('hidden');
+      $('jadwal').classList.remove('hidden');
+    } catch (e) {
+      $('jadwal-placeholder').textContent = 'Gagal memuat jadwal: ' + e.message;
+    }
+  }
+
+  function gambarKalender() {
+    const wadah = $('kalender');
+    wadah.replaceChildren();
+    if (!kalenderData.length) return;
+    const pertama = new Date(kalenderData[0].tanggal + 'T00:00:00');
+    const geser = (pertama.getDay() + 6) % 7; // Senin = kolom pertama
+    for (let i = 0; i < geser; i++) wadah.appendChild(document.createElement('span'));
+
+    kalenderData.forEach((hari) => {
+      const ada = hari.diizinkan && hari.sesi.some((s) => !s.keterangan);
+      const sel = document.createElement('button');
+      sel.type = 'button';
+      sel.disabled = !ada;
+      sel.dataset.tanggal = hari.tanggal;
+      sel.title = hari.label + (hari.keterangan_tutup ? ' (ditutup: ' + hari.keterangan_tutup + ')' : '');
+      sel.className = 'kal-hari h-14 rounded-lg border text-center transition-colors ' + (ada
+        ? 'bg-white border-surface-container-high hover:border-primary text-primary'
+        : 'bg-surface-container-low border-transparent text-outline-variant cursor-not-allowed');
+      const tgl = new Date(hari.tanggal + 'T00:00:00');
+      const angka = document.createElement('span');
+      angka.className = 'block text-title-md font-bold tabular';
+      angka.textContent = tgl.getDate();
+      const bulan = document.createElement('span');
+      bulan.className = 'block text-label-sm';
+      bulan.textContent = tgl.toLocaleDateString('id-ID', { month: 'short' });
+      sel.append(angka, bulan);
+      sel.addEventListener('click', () => pilihTanggal(hari.tanggal));
+      wadah.appendChild(sel);
+    });
+  }
+
+  function pilihTanggal(tanggal) {
+    tanggalTerpilih = tanggal;
+    $('tanggal_kunjungan').value = tanggal;
+    $('sesi').value = '';
+    document.querySelectorAll('.kal-hari').forEach((el) => {
+      const aktif = el.dataset.tanggal === tanggal;
+      el.classList.toggle('!bg-primary', aktif);
+      el.classList.toggle('!text-white', aktif);
+      el.classList.toggle('!border-secondary-fixed-dim', aktif);
+    });
+    tampilkanSesi(tanggal);
+  }
+
+  function tampilkanSesi(tanggal) {
+    const hari = kalenderData.find((h) => h.tanggal === tanggal);
+    if (!hari) return;
+    const jumlah = jumlahRombongan();
+    $('label-tanggal').textContent = '— ' + hari.label;
+    const wadah = $('daftar-sesi');
+    wadah.replaceChildren();
+    hari.sesi.forEach((s) => {
+      let alasan = s.keterangan;
+      if (!alasan && s.sisa < jumlah) alasan = 'Sisa ' + s.sisa + ' kursi, rombongan ' + jumlah + ' orang';
+      const kartu = document.createElement('button');
+      kartu.type = 'button';
+      kartu.disabled = Boolean(alasan);
+      kartu.dataset.sesi = s.sesi;
+      kartu.className = 'kartu-sesi p-4 rounded-xl border-2 text-left ' + (alasan
+        ? 'bg-surface-container-low border-transparent text-outline cursor-not-allowed'
+        : 'bg-surface-bright border-surface-container-high hover:border-primary');
+      const terpakai = Math.round(((s.kapasitas - s.sisa) / s.kapasitas) * 100);
+      kartu.innerHTML =
+        '<span class="flex items-center justify-between text-label-sm uppercase text-on-surface-variant"><span>Sesi ' + s.sesi + '</span><span class="status"></span></span>' +
+        '<span class="block text-headline-sm font-extrabold text-primary mt-1 tabular jam"></span>' +
+        '<span class="block w-full h-2 bg-surface-container-highest rounded-full overflow-hidden mt-3"><span class="block h-full rounded-full ' + (s.sisa === 0 ? 'bg-error' : s.sisa <= 3 ? 'bg-secondary-fixed-dim' : 'bg-primary') + '" style="width:' + terpakai + '%"></span></span>' +
+        '<span class="block text-body-sm mt-2 ket"></span>';
+      kartu.querySelector('.jam').textContent = s.jam;
+      kartu.querySelector('.status').textContent = alasan ? 'Tidak tersedia' : 'Sisa ' + s.sisa;
+      kartu.querySelector('.ket').textContent = alasan || 'Sisa ' + s.sisa + ' dari ' + s.kapasitas + ' orang';
+      kartu.addEventListener('click', () => {
+        $('sesi').value = s.sesi;
+        wadah.querySelectorAll('.kartu-sesi').forEach((k) => {
+          k.classList.toggle('!border-primary', k === kartu);
+          k.classList.toggle('!bg-primary-fixed/40', k === kartu);
+        });
+      });
+      wadah.appendChild(kartu);
+    });
+    if ($('sesi').value) {
+      const masihAda = hari.sesi.find((s) => String(s.sesi) === $('sesi').value && !s.keterangan && s.sisa >= jumlah);
+      if (masihAda) wadah.querySelector('[data-sesi="' + masihAda.sesi + '"]').click();
+      else $('sesi').value = '';
+    }
+    $('pilihan-sesi').classList.remove('hidden');
+  }
+
+  // ---------- Kirim ----------
+  function validasiKlien() {
+    const salah = [];
+    const nilai = (n) => (form.elements[n] ? form.elements[n].value.trim() : '');
+    if (nilai('nama_ketua').length < 3) salah.push('Nama lengkap pengunjung utama wajib diisi.');
+    if (!nilai('hubungan')) salah.push('Pilih hubungan dengan WBP.');
+    if (!nilai('jenis_identitas')) salah.push('Pilih jenis identitas pengunjung utama.');
+    if (nilai('jenis_identitas') === 'KTP' && !/^\d{16}$/.test(nilai('nomor_identitas'))) salah.push('NIK pengunjung utama harus 16 digit angka.');
+    else if (!nilai('nomor_identitas')) salah.push('Nomor identitas pengunjung utama wajib diisi.');
+    if (!/^(\+?62|0)8\d{8,12}$/.test(nilai('whatsapp').replace(/[\s-]/g, ''))) salah.push('Nomor WhatsApp tidak valid (contoh: 081234567890).');
+    if (!$('dokumen_ketua').files.length) salah.push('Unggah foto identitas pengunjung utama.');
+    if (nilai('alamat').length < 10) salah.push('Alamat lengkap wajib diisi.');
+
+    const terlaluBesar = [...form.querySelectorAll('input[type="file"]')].some((f) => f.files[0] && f.files[0].size > 2 * 1024 * 1024);
+    if (terlaluBesar) salah.push('Ukuran setiap berkas identitas maksimal 2 MB.');
+
+    daftarPengikut.querySelectorAll('.pengikut').forEach((el, i) => {
+      const no = i + 2;
+      const nama = el.querySelector('[name="pengikut_nama[]"]').value.trim();
+      const jenis = el.querySelector('[name="pengikut_jenis_identitas[]"]').value;
+      const nomor = el.querySelector('[name="pengikut_nomor_identitas[]"]').value.trim();
+      if (nama.length < 3) salah.push('Nama pengunjung ke-' + no + ' wajib diisi.');
+      if (!jenis) salah.push('Pilih jenis identitas pengunjung ke-' + no + '.');
+      if (jenis === 'KTP' && !/^\d{16}$/.test(nomor)) salah.push('NIK pengunjung ke-' + no + ' harus 16 digit angka.');
+      else if (!nomor) salah.push('Nomor identitas pengunjung ke-' + no + ' wajib diisi.');
+      if (!el.querySelector('[name="pengikut_dokumen[]"]').files.length) salah.push('Unggah foto identitas pengunjung ke-' + no + '.');
+    });
+
+    if (!$('wbp_id').value) salah.push('Pilih WBP yang akan dikunjungi dari hasil pencarian.');
+    if (!$('tanggal_kunjungan').value || !$('sesi').value) salah.push('Pilih tanggal dan sesi kunjungan.');
+    if (!form.elements.pernyataan.checked) salah.push('Centang pernyataan kebenaran data.');
+    return salah;
+  }
+
+  function tampilkanKesalahan(daftar) {
+    const kotak = $('kotak-kesalahan');
+    kotak.replaceChildren();
+    const judul = document.createElement('p');
+    judul.className = 'font-bold mb-1';
+    judul.textContent = 'Mohon perbaiki hal berikut:';
+    const ul = document.createElement('ul');
+    ul.className = 'list-disc pl-5 space-y-0.5';
+    daftar.forEach((t) => {
+      const li = document.createElement('li');
+      li.textContent = t;
+      ul.appendChild(li);
+    });
+    kotak.append(judul, ul);
+    kotak.classList.remove('hidden');
+    kotak.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    $('kotak-kesalahan').classList.add('hidden');
+    const salah = validasiKlien();
+    if (salah.length) return tampilkanKesalahan(salah);
+
+    const tombol = $('tombol-kirim');
+    tombol.disabled = true;
+    tombol.firstChild.textContent = 'Mengirim... ';
+    try {
+      const res = await (await fetch('api/submit.php', { method: 'POST', body: new FormData(form) })).json();
+      if (res.success) {
+        window.location.href = res.data.redirect;
+        return;
+      }
+      tampilkanKesalahan((res.data && res.data.kesalahan) || [res.message]);
+    } catch (e) {
+      tampilkanKesalahan(['Koneksi terputus. Periksa internet Anda lalu coba lagi.']);
+    }
+    tombol.disabled = false;
+    tombol.firstChild.textContent = 'Kirim Pendaftaran';
+  });
+
+  perbaruiRombongan();
+})();
