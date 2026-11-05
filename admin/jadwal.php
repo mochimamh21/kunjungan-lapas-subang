@@ -4,6 +4,26 @@ wajib_login_petugas();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     wajib_post_csrf();
+    if (($_POST['aksi'] ?? '') === 'hari') {
+        $baru = [];
+        foreach (array_keys(HARI_LAYANAN_BAWAAN) as $i => $grup) {
+            $dipilih = array_map('intval', (array)($_POST['hari'][$i] ?? []));
+            $baru[$grup] = array_values(array_intersect(array_keys(NAMA_HARI), $dipilih));
+        }
+        $kosong = array_keys(array_filter($baru, fn($h) => !$h));
+        if ($kosong) {
+            flash('Pilih minimal satu hari untuk: ' . implode(', ', $kosong) . '. Untuk menutup sementara, gunakan formulir Tutup Jadwal.', 'gagal');
+        } else {
+            simpan_pengaturan_hari($conn, $baru);
+            $ringkas = [];
+            foreach ($baru as $grup => $hari) {
+                $ringkas[] = "$grup: " . label_hari($hari);
+            }
+            flash("Hari layanan rutin disimpan dan langsung berlaku di kalender pendaftaran.\n" . implode("\n", $ringkas)
+                . "\nPendaftaran yang sudah ada tetap berlaku walaupun harinya diubah.");
+        }
+        redirect('jadwal.php');
+    }
     if (($_POST['aksi'] ?? '') === 'hapus') {
         $id = (int)($_POST['id'] ?? 0);
         $stmt = $conn->prepare('DELETE FROM jadwal_tutup WHERE id = ?');
@@ -52,16 +72,51 @@ $stmt->bind_param('s', $hari_ini);
 $stmt->execute();
 $daftar = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 
-$judul_halaman = 'Penutupan Jadwal';
+$hari_layanan = pengaturan_hari($conn);
+$keterangan_grup = [
+    'Narapidana' => ['assignment_ind', 'Kunjungan tatap muka WBP berstatus Narapidana'],
+    'Tahanan' => ['shield_person', 'Kunjungan tatap muka WBP berstatus Tahanan'],
+    'Penitipan Barang' => ['inventory_2', 'Penitipan barang/makanan untuk semua WBP'],
+];
+
+$judul_halaman = 'Pengaturan Jadwal';
 $menu_aktif = 'jadwal';
 require __DIR__ . '/../includes/admin-header.php';
 $input = 'h-10 px-3 rounded-lg border border-outline-variant bg-white w-full mt-1';
 ?>
+<form method="post" class="bg-white rounded-2xl border border-surface-container-high p-5 mb-4">
+  <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+  <input type="hidden" name="aksi" value="hari">
+  <div class="flex flex-col md:flex-row md:items-start justify-between gap-3 mb-4">
+    <div>
+      <h2 class="text-title-lg font-bold text-primary flex items-center gap-2"><span class="material-symbols-outlined">calendar_month</span>Hari Layanan Rutin</h2>
+      <p class="text-body-sm text-on-surface-variant">Centang hari yang bisa dipilih pengunjung di kalender. Berlaku setiap minggu.</p>
+    </div>
+    <button class="h-10 px-5 rounded-lg bg-primary text-white font-bold shrink-0">Simpan Hari Layanan</button>
+  </div>
+  <div class="space-y-3">
+    <?php foreach (array_keys(HARI_LAYANAN_BAWAAN) as $i => $grup): [$ikon, $ket] = $keterangan_grup[$grup]; ?>
+      <div class="grid lg:grid-cols-[260px_1fr] gap-3 items-center rounded-xl bg-surface-container-low p-3">
+        <div class="flex items-center gap-3">
+          <span class="material-symbols-outlined text-primary"><?= $ikon ?></span>
+          <div><span class="block font-bold text-primary"><?= e($grup) ?></span><span class="text-body-sm text-on-surface-variant"><?= e($ket) ?></span></div>
+        </div>
+        <div class="grid grid-cols-4 sm:grid-cols-7 gap-2">
+          <?php foreach (NAMA_HARI as $no => $nama): ?>
+            <label class="flex items-center justify-center gap-1.5 h-10 rounded-lg border-2 border-surface-container-high bg-white cursor-pointer text-label-md has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-white">
+              <input type="checkbox" name="hari[<?= $i ?>][]" value="<?= $no ?>" class="sr-only" <?= in_array($no, $hari_layanan[$grup], true) ? 'checked' : '' ?>><?= e(substr($nama, 0, 3)) ?>
+            </label>
+          <?php endforeach; ?>
+        </div>
+      </div>
+    <?php endforeach; ?>
+  </div>
+</form>
 <div class="grid lg:grid-cols-[380px_1fr] gap-4 items-start">
   <form method="post" class="bg-white rounded-2xl border border-surface-container-high p-5 space-y-3">
     <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
     <h2 class="text-title-lg font-bold text-primary flex items-center gap-2"><span class="material-symbols-outlined">event_busy</span>Tutup Jadwal</h2>
-    <p class="text-body-sm text-on-surface-variant">Jadwal rutin (Narapidana: Sel/Kam/Sab, Tahanan: Sen/Rab, penitipan setiap hari) berjalan otomatis. Gunakan ini untuk libur, razia, atau keadaan khusus.</p>
+    <p class="text-body-sm text-on-surface-variant">Menutup tanggal atau sesi tertentu di luar hari layanan rutin di atas, misalnya untuk libur nasional, razia, atau keadaan khusus.</p>
     <label class="block text-label-md">Tanggal<input type="date" name="tanggal" min="<?= $hari_ini ?>" required class="<?= $input ?>"></label>
     <label class="block text-label-md">Sesi
       <select name="sesi" class="<?= $input ?>">

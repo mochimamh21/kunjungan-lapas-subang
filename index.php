@@ -6,12 +6,15 @@ $halaman_aktif = 'beranda';
 $hari_kuota = [];
 foreach ([0 => 'Hari Ini', 1 => 'Besok'] as $offset => $label) {
     $tanggal = date('Y-m-d', strtotime("+$offset days"));
-    $kategori = kategori_kunjungan_hari_ini((int)date('N', strtotime($tanggal)));
+    $iso = (int)date('N', strtotime($tanggal));
+    $kategori = kategori_kunjungan_pada($conn, $iso);
     $jenis = $kategori ? 'Kunjungan' : 'Penitipan Barang';
+    $libur = !$kategori && !in_array($iso, hari_diizinkan($conn, 'Penitipan Barang', null), true);
     $terisi = kuota_terisi($conn, $tanggal, $tanggal, $jenis)[$tanggal] ?? [];
     $tutup = jadwal_ditutup($conn, $tanggal, $tanggal, $jenis)[$tanggal] ?? [];
-    $hari_kuota[] = compact('label', 'tanggal', 'kategori', 'jenis', 'terisi', 'tutup');
+    $hari_kuota[] = compact('label', 'tanggal', 'kategori', 'jenis', 'libur', 'terisi', 'tutup');
 }
+$hari_layanan = pengaturan_hari($conn);
 
 require __DIR__ . '/includes/header.php';
 ?>
@@ -127,7 +130,7 @@ require __DIR__ . '/includes/header.php';
 <span class="material-symbols-outlined text-headline-sm text-primary mt-0.5">assignment_ind</span>
 <div>
 <span class="block text-title-md text-primary font-bold">Kunjungan Narapidana</span>
-<span class="text-body-sm text-on-surface-variant">Selasa, Kamis, &amp; Sabtu</span>
+<span class="text-body-sm text-on-surface-variant"><?= e(label_hari($hari_layanan['Narapidana'])) ?></span>
 <span class="inline-block mt-1 px-2 py-0.5 bg-primary/10 text-primary text-label-sm rounded-md font-bold">Sesi 1 s/d 4 (08.00 - 11.45 WIB)</span>
 </div>
 </div>
@@ -135,7 +138,7 @@ require __DIR__ . '/includes/header.php';
 <span class="material-symbols-outlined text-headline-sm text-primary mt-0.5">shield_person</span>
 <div>
 <span class="block text-title-md text-primary font-bold">Kunjungan Tahanan</span>
-<span class="text-body-sm text-on-surface-variant">Senin &amp; Rabu</span>
+<span class="text-body-sm text-on-surface-variant"><?= e(label_hari($hari_layanan['Tahanan'])) ?></span>
 <span class="inline-block mt-1 px-2 py-0.5 bg-secondary-container/40 text-on-secondary-container text-label-sm rounded-md font-bold">Wajib Bawa Surat Izin Penahan</span>
 </div>
 </div>
@@ -143,7 +146,7 @@ require __DIR__ . '/includes/header.php';
 <span class="material-symbols-outlined text-headline-sm text-secondary mt-0.5">inventory_2</span>
 <div>
 <span class="block text-title-md text-primary font-bold">Penitipan Barang &amp; Makanan</span>
-<span class="text-body-sm text-on-surface-variant">Setiap Hari (Senin - Minggu)</span>
+<span class="text-body-sm text-on-surface-variant"><?= e(label_hari($hari_layanan['Penitipan Barang'])) ?></span>
 <span class="inline-block mt-1 px-2 py-0.5 bg-surface-container-highest text-on-surface text-label-sm rounded-md font-bold">Pemeriksaan X-Ray</span>
 </div>
 </div>
@@ -151,7 +154,8 @@ require __DIR__ . '/includes/header.php';
 <?php foreach ($hari_kuota as $i => $h): ?>
 <div data-kuota-panel="<?= $i ?>" class="<?= $i === 0 ? '' : 'hidden' ?>">
 <p class="text-body-md text-on-surface-variant mb-3"><strong class="text-primary"><?= e(tanggal_indo($h['tanggal'])) ?></strong> —
-<?= $h['kategori'] ? 'Kunjungan tatap muka ' . e($h['kategori']) : 'Tidak ada kunjungan tatap muka. Kuota di bawah untuk penitipan barang.' ?></p>
+<?php if ($h['libur']): ?>Tidak ada layanan kunjungan maupun penitipan barang.<?php elseif ($h['kategori']): ?>Kunjungan tatap muka <?= e(implode(' & ', $h['kategori'])) ?><?php else: ?>Tidak ada kunjungan tatap muka. Kuota di bawah untuk penitipan barang.<?php endif; ?></p>
+<?php if (!$h['libur']): ?>
 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
 <?php foreach (SESI_KUNJUNGAN as $no => $sesi):
     $sisa = max(0, KUOTA_PER_SESI - ($h['terisi'][$no] ?? 0));
@@ -184,6 +188,7 @@ require __DIR__ . '/includes/header.php';
 </div>
 <?php endforeach; ?>
 </div>
+<?php endif; ?>
 </div>
 <?php endforeach; ?>
 </div>

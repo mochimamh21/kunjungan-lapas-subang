@@ -21,7 +21,7 @@ $awal = date('Y-m-d');
 $akhir = date('Y-m-d', strtotime('+' . BATAS_HARI_PENDAFTARAN . ' days'));
 $terisi = kuota_terisi($conn, $awal, $akhir, $jenis);
 $tutup = jadwal_ditutup($conn, $awal, $akhir, $jenis);
-$hari_ok = hari_diizinkan($jenis, $wbp['kategori']);
+$hari_ok = hari_diizinkan($conn, $jenis, $wbp['kategori']);
 
 $kalender = [];
 for ($i = 0; $i <= BATAS_HARI_PENDAFTARAN; $i++) {

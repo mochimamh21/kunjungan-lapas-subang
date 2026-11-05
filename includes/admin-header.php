@@ -3,7 +3,7 @@
 $menu = [
     'dashboard' => ['Dashboard', 'index.php', 'dashboard'],
     'wbp' => ['Data WBP', 'wbp.php', 'person_search'],
-    'jadwal' => ['Penutupan Jadwal', 'jadwal.php', 'event_busy'],
+    'jadwal' => ['Pengaturan Jadwal', 'jadwal.php', 'calendar_month'],
 ];
 $flash = flash();
 require __DIR__ . '/head.php';

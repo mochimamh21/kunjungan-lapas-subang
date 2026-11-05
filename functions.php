@@ -58,17 +58,65 @@ function tanggal_indo($ymd) {
 }
 
 // ISO weekday: 1 = Senin ... 7 = Minggu
-function hari_diizinkan($jenis_layanan, $kategori_wbp) {
-    if ($jenis_layanan === 'Penitipan Barang') {
-        return [1, 2, 3, 4, 5, 6, 7];
+const NAMA_HARI = [1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu', 7 => 'Minggu'];
+const HARI_LAYANAN_BAWAAN = [
+    'Narapidana' => [2, 4, 6],
+    'Tahanan' => [1, 3],
+    'Penitipan Barang' => [1, 2, 3, 4, 5, 6, 7],
+];
+
+function pengaturan_hari($conn) {
+    static $cache = null;
+    if ($cache !== null) {
+        return $cache;
     }
-    return $kategori_wbp === 'Tahanan' ? [1, 3] : [2, 4, 6];
+    $cache = HARI_LAYANAN_BAWAAN;
+    try {
+        foreach ($conn->query("SELECT kunci, nilai FROM pengaturan WHERE kunci LIKE 'hari:%'") as $row) {
+            $grup = substr($row['kunci'], 5);
+            if (isset($cache[$grup])) {
+                $hari = array_map('intval', array_filter(explode(',', $row['nilai']), 'strlen'));
+                $cache[$grup] = array_values(array_intersect($hari, array_keys(NAMA_HARI)));
+            }
+        }
+    } catch (mysqli_sql_exception $e) {
+        // Tabel pengaturan belum dibuat: jadwal bawaan tetap berlaku.
+    }
+    return $cache;
 }
 
-function kategori_kunjungan_hari_ini($iso_weekday) {
-    if (in_array($iso_weekday, [2, 4, 6], true)) return 'Narapidana';
-    if (in_array($iso_weekday, [1, 3], true)) return 'Tahanan';
-    return null;
+function simpan_pengaturan_hari($conn, array $hari_per_grup) {
+    $conn->query("CREATE TABLE IF NOT EXISTS pengaturan (
+        kunci VARCHAR(50) PRIMARY KEY,
+        nilai VARCHAR(255) NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $stmt = $conn->prepare('REPLACE INTO pengaturan (kunci, nilai) VALUES (?, ?)');
+    foreach ($hari_per_grup as $grup => $hari) {
+        $kunci = 'hari:' . $grup;
+        $nilai = implode(',', $hari);
+        $stmt->bind_param('ss', $kunci, $nilai);
+        $stmt->execute();
+    }
+}
+
+function hari_diizinkan($conn, $jenis_layanan, $kategori_wbp) {
+    $pengaturan = pengaturan_hari($conn);
+    return $jenis_layanan === 'Penitipan Barang' ? $pengaturan['Penitipan Barang'] : ($pengaturan[$kategori_wbp] ?? []);
+}
+
+function kategori_kunjungan_pada($conn, $iso_weekday) {
+    $pengaturan = pengaturan_hari($conn);
+    return array_values(array_filter(KATEGORI_WBP, fn($k) => in_array($iso_weekday, $pengaturan[$k], true)));
+}
+
+function label_hari(array $hari) {
+    if (!$hari) return 'Tidak ada jadwal';
+    if (count($hari) === 7) return 'Setiap hari (Senin - Minggu)';
+    sort($hari);
+    $nama = array_map(fn($h) => NAMA_HARI[$h], $hari);
+    $akhir = array_pop($nama);
+    return $nama ? implode(', ', $nama) . ' & ' . $akhir : $akhir;
 }
 
 function sesi_sudah_lewat($tanggal, $sesi) {
@@ -107,7 +155,7 @@ function cek_jadwal($conn, $tanggal, $sesi, $jenis_layanan, $kategori_wbp, $juml
     if ($tanggal < $hari_ini || $tanggal > $batas) {
         return 'Tanggal kunjungan harus antara hari ini dan ' . BATAS_HARI_PENDAFTARAN . ' hari ke depan.';
     }
-    if (!in_array((int)date('N', strtotime($tanggal)), hari_diizinkan($jenis_layanan, $kategori_wbp), true)) {
+    if (!in_array((int)date('N', strtotime($tanggal)), hari_diizinkan($conn, $jenis_layanan, $kategori_wbp), true)) {
         return 'Tanggal tersebut bukan jadwal ' . strtolower($jenis_layanan) . ' untuk ' . $kategori_wbp . '.';
     }
     if (sesi_sudah_lewat($tanggal, $sesi)) {

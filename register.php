@@ -146,7 +146,7 @@ require __DIR__ . '/includes/header.php';
         <span class="material-symbols-outlined text-primary text-[28px]">calendar_month</span>
         <div>
           <h2 class="text-headline-sm text-primary font-bold">Bagian 4: Layanan, Jadwal &amp; Sesi</h2>
-          <p class="text-body-sm text-on-surface-variant">Narapidana: Selasa, Kamis, Sabtu. Tahanan: Senin, Rabu. Penitipan barang: setiap hari. Kuota <?= KUOTA_PER_SESI ?> orang per sesi.</p>
+          <p class="text-body-sm text-on-surface-variant"><?php $hari_layanan = pengaturan_hari($conn); ?>Narapidana: <?= e(label_hari($hari_layanan['Narapidana'])) ?>. Tahanan: <?= e(label_hari($hari_layanan['Tahanan'])) ?>. Penitipan barang: <?= e(label_hari($hari_layanan['Penitipan Barang'])) ?>. Kuota <?= KUOTA_PER_SESI ?> orang per sesi.</p>
         </div>
       </div>
       <span class="<?= $kelas_label ?>">Jenis Layanan *</span>
