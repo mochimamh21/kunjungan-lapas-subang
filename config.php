@@ -18,7 +18,9 @@ if (!is_file(__DIR__ . '/config.db.php')) {
 require_once __DIR__ . '/config.db.php';
 
 define('UPLOAD_DIR', __DIR__ . '/uploads/');
-define('LOGO_URL', 'https://lh3.googleusercontent.com/aida-public/AB6AXuBcv_FHk5cDZxPmdFtujuZp8wt8PaWyxtY5BPTeSD9bP9j3INEO5_63y9QqYHv_9XEtyG79Uss5SPpO4eAV7Br__4DwF9_O7zsfB6cCkc_l5c5YytMAMozGMLuf_A1lgwXG6qf1nS0_tcyOS10UDztMKvEJuWjGmGgx1YakMYDM8X-1f9qShwfhWa8yaN_jphlXJicK1nq-3lUbpOrHeGAhqFvpMvLBTAQKqRGDERM');
+// Ganti logo: timpa assets/img/logo.png. ?v= memaksa browser memuat versi terbaru.
+$logo_lokal = __DIR__ . '/assets/img/logo.png';
+define('LOGO_URL', is_file($logo_lokal) ? '/assets/img/logo.png?v=' . filemtime($logo_lokal) : 'https://lh3.googleusercontent.com/aida-public/AB6AXuBcv_FHk5cDZxPmdFtujuZp8wt8PaWyxtY5BPTeSD9bP9j3INEO5_63y9QqYHv_9XEtyG79Uss5SPpO4eAV7Br__4DwF9_O7zsfB6cCkc_l5c5YytMAMozGMLuf_A1lgwXG6qf1nS0_tcyOS10UDztMKvEJuWjGmGgx1YakMYDM8X-1f9qShwfhWa8yaN_jphlXJicK1nq-3lUbpOrHeGAhqFvpMvLBTAQKqRGDERM');
 
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 try {
