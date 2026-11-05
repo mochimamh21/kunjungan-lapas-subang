@@ -63,6 +63,14 @@ if (!$wbp) {
     $kesalahan[] = 'A.n ' . $wbp['nama_wbp'] . ' sedang ' . strtolower($wbp['status']) . ($wbp['alasan_status'] ? ' dikarenakan ' . $wbp['alasan_status'] : '') . '. Pendaftaran belum dapat dilakukan.';
 }
 
+if (!$kesalahan) {
+    $rombongan = [['nama' => $nama, 'nomor' => $nomor_identitas]];
+    foreach ($pengikut as $p) {
+        $rombongan[] = ['nama' => $p['nama'], 'nomor' => $p['nomor']];
+    }
+    $kesalahan = cek_larangan($conn, $tanggal, $rombongan);
+}
+
 if ($kesalahan) {
     json_response(false, 'Periksa kembali isian formulir.', ['kesalahan' => $kesalahan]);
 }

@@ -110,6 +110,50 @@ function kategori_kunjungan_pada($conn, $iso_weekday) {
     return array_values(array_filter(KATEGORI_WBP, fn($k) => in_array($iso_weekday, $pengaturan[$k], true)));
 }
 
+function pastikan_tabel_larangan($conn) {
+    $conn->query("CREATE TABLE IF NOT EXISTS larangan_kunjungan (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        nama VARCHAR(100) NOT NULL,
+        nomor_identitas VARCHAR(30) NOT NULL DEFAULT '',
+        alasan VARCHAR(255) NOT NULL,
+        tanggal_mulai DATE NOT NULL,
+        tanggal_selesai DATE NOT NULL,
+        dicatat_oleh VARCHAR(100) NOT NULL DEFAULT '',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_periode (tanggal_mulai, tanggal_selesai)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+
+function normalisasi_nama($nama) {
+    return mb_strtolower(preg_replace('/\s+/', ' ', trim($nama)));
+}
+
+// $orang: daftar ['nama' => ..., 'nomor' => ...]. Mengembalikan pesan untuk setiap orang yang sedang dilarang.
+function cek_larangan($conn, $tanggal, array $orang) {
+    try {
+        $stmt = $conn->prepare('SELECT * FROM larangan_kunjungan WHERE ? BETWEEN tanggal_mulai AND tanggal_selesai');
+        $stmt->bind_param('s', $tanggal);
+        $stmt->execute();
+        $aktif = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    } catch (mysqli_sql_exception $e) {
+        return []; // Tabel belum dibuat: belum ada larangan.
+    }
+    $pesan = [];
+    foreach ($orang as $o) {
+        foreach ($aktif as $l) {
+            $cocok = $l['nomor_identitas'] !== ''
+                ? strtoupper($o['nomor']) === strtoupper($l['nomor_identitas'])
+                : normalisasi_nama($o['nama']) === normalisasi_nama($l['nama']);
+            if ($cocok) {
+                $pesan[] = 'A.n ' . $o['nama'] . ' tidak dapat melakukan kunjungan sampai ' . tanggal_indo($l['tanggal_selesai'])
+                    . ' dikarenakan ' . $l['alasan'] . '. Silakan hubungi petugas untuk informasi lebih lanjut.';
+                break;
+            }
+        }
+    }
+    return $pesan;
+}
+
 function label_hari(array $hari) {
     if (!$hari) return 'Tidak ada jadwal';
     if (count($hari) === 7) return 'Setiap hari (Senin - Minggu)';
