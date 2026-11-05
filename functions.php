@@ -174,10 +174,31 @@ function petugas_login() {
     return !empty($_SESSION['petugas_id']);
 }
 
+const BATAS_IDLE_PETUGAS = 4 * 3600;
+
 function wajib_login_petugas() {
-    if (!petugas_login()) {
+    if (!petugas_login() || time() - ($_SESSION['petugas_aktif'] ?? 0) > BATAS_IDLE_PETUGAS) {
+        unset($_SESSION['petugas_id'], $_SESSION['petugas_nama']);
         redirect('login.php');
     }
+    $_SESSION['petugas_aktif'] = time();
+}
+
+function wajib_post_csrf() {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !csrf_valid($_POST['csrf'] ?? null)) {
+        http_response_code(400);
+        exit('Permintaan tidak valid. Muat ulang halaman lalu coba lagi.');
+    }
+}
+
+function flash($pesan = null, $jenis = 'sukses') {
+    if ($pesan !== null) {
+        $_SESSION['flash'] = [$jenis, $pesan];
+        return null;
+    }
+    $f = $_SESSION['flash'] ?? null;
+    unset($_SESSION['flash']);
+    return $f;
 }
 
 function boleh_lihat_bukti($kode) {

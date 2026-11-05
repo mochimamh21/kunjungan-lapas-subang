@@ -56,6 +56,13 @@ CREATE TABLE IF NOT EXISTS pengikut (
     FOREIGN KEY (pendaftaran_id) REFERENCES pendaftaran(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS login_gagal (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    ip VARCHAR(45) NOT NULL,
+    waktu TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_ip_waktu (ip, waktu)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- sesi NULL = tutup seharian; jenis_layanan NULL = berlaku untuk semua layanan
 CREATE TABLE IF NOT EXISTS jadwal_tutup (
     id INT AUTO_INCREMENT PRIMARY KEY,
