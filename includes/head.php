@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title><?= e($judul_halaman ?? 'Layanan Kunjungan') ?> - Lapas Kelas IIA Subang</title>
+<link rel="icon" type="image/png" href="<?= e(LOGO_URL) ?>">
+<link rel="apple-touch-icon" href="<?= e(LOGO_URL) ?>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet">
