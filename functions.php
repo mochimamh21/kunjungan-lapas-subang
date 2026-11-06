@@ -441,7 +441,19 @@ const AKSES_PERAN = [
     'user' => ['Super Admin'],
 ];
 
-// Database lama belum punya kolom peran/aktif: tambahkan, dan jadikan akun yang sudah ada Super Admin.
+// Fitur yang dapat dicentang per user (Dashboard selalu ada; Kelola User khusus Super Admin).
+const FITUR_AKSES = [
+    'antrian' => 'Antrian Check-in',
+    'hapus_pendaftaran' => 'Hapus pendaftaran (Dashboard)',
+    'wbp' => 'Data WBP',
+    'pindah_blok' => 'Pindah Blok',
+    'sanksi' => 'Sanksi WBP',
+    'tutup_jadwal' => 'Pengaturan Jadwal (tutup jadwal)',
+    'hari_layanan' => 'Ubah hari layanan rutin',
+    'logo' => 'Pengaturan Situs (logo, kontak, footer)',
+];
+
+// Database lama belum punya kolom peran/aktif/fitur: tambahkan, dan jadikan akun yang sudah ada Super Admin.
 function pastikan_kolom_petugas($conn) {
     if ($conn->query("SHOW COLUMNS FROM petugas LIKE 'peran'")->num_rows === 0) {
         $conn->query("ALTER TABLE petugas
@@ -449,14 +461,34 @@ function pastikan_kolom_petugas($conn) {
             ADD aktif TINYINT NOT NULL DEFAULT 1");
         $conn->query("UPDATE petugas SET peran = 'Super Admin'");
     }
+    if ($conn->query("SHOW COLUMNS FROM petugas LIKE 'fitur'")->num_rows === 0) {
+        $conn->query('ALTER TABLE petugas ADD fitur VARCHAR(255) NULL');
+    }
+}
+
+// Paket fitur bawaan sebuah peran.
+function fitur_bawaan($peran) {
+    return array_values(array_filter(array_keys(FITUR_AKSES), fn($k) => in_array($peran, AKSES_PERAN[$k], true)));
+}
+
+// Kolom fitur: NULL = paket bawaan peran, teks (boleh kosong) = daftar fitur pilihan Super Admin.
+function baca_fitur($teks) {
+    if ($teks === null) return null;
+    return array_values(array_filter(explode(',', $teks), fn($k) => isset(FITUR_AKSES[$k])));
 }
 
 function boleh_akses($fitur) {
-    return in_array($_SESSION['petugas_peran'] ?? '', AKSES_PERAN[$fitur] ?? [], true);
+    $peran = $_SESSION['petugas_peran'] ?? '';
+    if (!in_array($peran, PERAN, true) || !isset(AKSES_PERAN[$fitur])) return false;
+    $khusus = $_SESSION['petugas_fitur'] ?? null;
+    if ($peran === 'Super Admin' || !isset(FITUR_AKSES[$fitur]) || $khusus === null) {
+        return in_array($peran, AKSES_PERAN[$fitur], true);
+    }
+    return in_array($fitur, $khusus, true);
 }
 
 function keluar_petugas() {
-    unset($_SESSION['petugas_id'], $_SESSION['petugas_nama'], $_SESSION['petugas_peran'], $_SESSION['petugas_aktif']);
+    unset($_SESSION['petugas_id'], $_SESSION['petugas_nama'], $_SESSION['petugas_peran'], $_SESSION['petugas_fitur'], $_SESSION['petugas_aktif']);
 }
 
 function wajib_login_petugas($fitur = 'dashboard') {
@@ -467,7 +499,7 @@ function wajib_login_petugas($fitur = 'dashboard') {
     }
     // Dibaca ulang tiap permintaan agar penonaktifan atau perubahan peran langsung berlaku.
     pastikan_kolom_petugas($conn);
-    $stmt = $conn->prepare('SELECT nama, peran, aktif FROM petugas WHERE id = ?');
+    $stmt = $conn->prepare('SELECT nama, peran, aktif, fitur FROM petugas WHERE id = ?');
     $stmt->bind_param('i', $_SESSION['petugas_id']);
     $stmt->execute();
     $akun = $stmt->get_result()->fetch_assoc();
@@ -478,9 +510,10 @@ function wajib_login_petugas($fitur = 'dashboard') {
     }
     $_SESSION['petugas_nama'] = $akun['nama'];
     $_SESSION['petugas_peran'] = $akun['peran'];
+    $_SESSION['petugas_fitur'] = baca_fitur($akun['fitur']);
     $_SESSION['petugas_aktif'] = time();
     if (!boleh_akses($fitur)) {
-        flash('Peran ' . $akun['peran'] . ' tidak memiliki akses ke menu tersebut.', 'gagal');
+        flash('Akun Anda tidak memiliki akses ke menu tersebut.', 'gagal');
         redirect('index.php');
     }
 }
@@ -657,4 +690,34 @@ function setujui_checkin($conn, $pendaftaran_id, $petugas) {
 // Sesi kiosk hanya mengenali kode yang sedang di-check-in; bukti pendaftaran tetap butuh akses biasa.
 function boleh_lihat_bukti_checkin($kode) {
     return boleh_lihat_bukti($kode) || (($_SESSION['checkin_kode'] ?? '') === $kode);
+}
+
+// Membaca CSV unggahan menjadi [nomor baris => [kolom => nilai]]; berhenti dengan pesan jika berkas/header salah.
+function baca_csv_unggahan(array $wajib, $kembali) {
+    $file = $_FILES['csv']['tmp_name'] ?? '';
+    if (!$file || !is_uploaded_file($file)) {
+        flash('Pilih file CSV terlebih dahulu.', 'gagal');
+        redirect($kembali);
+    }
+    $isi = preg_replace('/^\xEF\xBB\xBF/', '', file_get_contents($file));
+    if (!mb_check_encoding($isi, 'UTF-8')) {
+        $isi = mb_convert_encoding($isi, 'UTF-8', 'Windows-1252');
+    }
+    $baris = preg_split('/\r\n|\r|\n/', $isi);
+    $pemisah = substr_count($baris[0] ?? '', ';') > substr_count($baris[0] ?? '', ',') ? ';' : ',';
+    $header = array_map(fn($h) => strtolower(trim($h)), str_getcsv(array_shift($baris), $pemisah));
+    $hilang = array_diff($wajib, $header);
+    if ($hilang) {
+        flash('Header CSV harus memuat kolom: ' . implode(', ', $wajib) . '. Kolom hilang: ' . implode(', ', $hilang), 'gagal');
+        redirect($kembali);
+    }
+    $data = [];
+    foreach ($baris as $i => $teks) {
+        if (trim($teks) === '') continue;
+        $kolom = str_getcsv($teks, $pemisah);
+        foreach ($header as $k => $nama) {
+            $data[$i + 2][$nama] = $kolom[$k] ?? '';
+        }
+    }
+    return $data;
 }

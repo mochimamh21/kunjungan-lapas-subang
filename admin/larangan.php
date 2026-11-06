@@ -5,9 +5,94 @@ pastikan_tabel_sanksi($conn);
 
 const LAMA_SANKSI = ['1 week' => '1 minggu', '2 weeks' => '2 minggu', '1 month' => '1 bulan', '3 months' => '3 bulan', '6 months' => '6 bulan', '1 year' => '1 tahun'];
 
+if (isset($_GET['template'])) {
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="template-sanksi-wbp.csv"');
+    echo "\xEF\xBB\xBFnama_wbp;bin_binti;alasan;tanggal_mulai;tanggal_selesai\n";
+    echo "Ahmad Fauzi;bin Dedi;Kedapatan menyimpan HP;2026-11-10;2026-11-24\n";
+    echo "Siti Aminah;binti Subur;Perkelahian antar warga binaan;10/11/2026;10/12/2026\n";
+    exit;
+}
+
+// Menerima 2026-11-30 atau 30/11/2026 atau 30-11-2026; null jika tidak valid.
+function tanggal_csv($teks) {
+    $teks = trim((string)$teks);
+    if (preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})$/', $teks, $m)) [$t, $b, $h] = [$m[1], $m[2], $m[3]];
+    elseif (preg_match('/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/', $teks, $m)) [$h, $b, $t] = [$m[1], $m[2], $m[3]];
+    else return null;
+    return checkdate((int)$b, (int)$h, (int)$t) ? sprintf('%04d-%02d-%02d', $t, $b, $h) : null;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     wajib_post_csrf();
     $aksi = $_POST['aksi'] ?? '';
+
+    if ($aksi === 'csv') {
+        $data = baca_csv_unggahan(['nama_wbp', 'alasan', 'tanggal_mulai', 'tanggal_selesai'], 'larangan.php');
+        $petugas = $_SESSION['petugas_nama'] ?? '';
+        $per_nama = $conn->prepare('SELECT id FROM wbp WHERE nama_wbp = ?');
+        $per_bin = $conn->prepare('SELECT id FROM wbp WHERE nama_wbp = ? AND bin_binti = ?');
+        $ada = $conn->prepare('SELECT id FROM sanksi_wbp WHERE wbp_id = ? AND alasan = ? AND tanggal_mulai = ? AND tanggal_selesai = ?');
+        $tambah = $conn->prepare('INSERT INTO sanksi_wbp (wbp_id, alasan, tanggal_mulai, tanggal_selesai, dicatat_oleh) VALUES (?, ?, ?, ?, ?)');
+        $bentrok_stmt = $conn->prepare('SELECT COUNT(*) FROM pendaftaran WHERE wbp_id = ? AND tanggal_kunjungan BETWEEN ? AND ?');
+        $disimpan = $kembar = $bentrok = 0;
+        $tidak_ada = $salah = [];
+        $conn->begin_transaction();
+        foreach ($data as $no => $r) {
+            $nama = preg_replace('/\s+/', ' ', trim($r['nama_wbp']));
+            $bin = preg_replace('/\s+/', ' ', trim($r['bin_binti'] ?? ''));
+            $alasan = mb_substr(trim($r['alasan']), 0, 255);
+            $mulai = tanggal_csv($r['tanggal_mulai']);
+            $selesai = tanggal_csv($r['tanggal_selesai']);
+            if (mb_strlen($nama) < 3) $galat = 'nama WBP kosong';
+            elseif (mb_strlen($alasan) < 3) $galat = 'alasan kosong';
+            elseif (!$mulai || !$selesai) $galat = 'tanggal tidak valid (pakai 2026-11-30 atau 30/11/2026)';
+            elseif ($selesai < $mulai) $galat = 'tanggal selesai sebelum tanggal mulai';
+            else $galat = null;
+            if ($galat) {
+                $salah[] = "Baris $no: $galat";
+                continue;
+            }
+            if ($bin !== '') {
+                $per_bin->bind_param('ss', $nama, $bin);
+                $per_bin->execute();
+                $cocok = $per_bin->get_result()->fetch_all(MYSQLI_ASSOC);
+            } else {
+                $per_nama->bind_param('s', $nama);
+                $per_nama->execute();
+                $cocok = $per_nama->get_result()->fetch_all(MYSQLI_ASSOC);
+            }
+            if (!$cocok) {
+                $tidak_ada[] = "Baris $no: " . trim("$nama $bin");
+                continue;
+            }
+            if (count($cocok) > 1) {
+                $salah[] = "Baris $no: " . trim("$nama $bin") . ' cocok dengan ' . count($cocok) . ' WBP, isi kolom bin_binti';
+                continue;
+            }
+            $id_wbp = (int)$cocok[0]['id'];
+            $ada->bind_param('isss', $id_wbp, $alasan, $mulai, $selesai);
+            $ada->execute();
+            if ($ada->get_result()->num_rows) {
+                $kembar++;
+                continue;
+            }
+            $tambah->bind_param('issss', $id_wbp, $alasan, $mulai, $selesai, $petugas);
+            $tambah->execute();
+            $disimpan++;
+            $bentrok_stmt->bind_param('iss', $id_wbp, $mulai, $selesai);
+            $bentrok_stmt->execute();
+            $bentrok += (int)$bentrok_stmt->get_result()->fetch_row()[0];
+        }
+        $conn->commit();
+
+        $pesan = "Import sanksi selesai: $disimpan sanksi ditambahkan" . ($kembar ? ", $kembar dilewati karena sudah tercatat" : '') . '.';
+        if ($tidak_ada) $pesan .= "\n" . count($tidak_ada) . " WBP tidak ditemukan:\n" . implode("\n", array_slice($tidak_ada, 0, 10)) . (count($tidak_ada) > 10 ? "\n..." : '');
+        if ($salah) $pesan .= "\n" . count($salah) . " baris dilewati:\n" . implode("\n", array_slice($salah, 0, 10)) . (count($salah) > 10 ? "\n..." : '');
+        if ($bentrok) $pesan .= "\nPerhatian: ada $bentrok pendaftaran kunjungan yang jatuh dalam masa sanksi tersebut dan tidak dibatalkan otomatis. Hubungi pendaftar melalui WhatsApp dari Dashboard.";
+        flash($pesan, ($tidak_ada || $salah || $bentrok) ? 'gagal' : 'sukses');
+        redirect('larangan.php');
+    }
 
     if ($aksi === 'hapus') {
         $id = (int)($_POST['id'] ?? 0);
@@ -98,6 +183,7 @@ $pilihan_lama = function () {
 };
 ?>
 <div class="grid lg:grid-cols-[400px_1fr] gap-4 items-start">
+  <div class="space-y-4">
   <form method="post" class="form-sanksi bg-white rounded-2xl border border-surface-container-high p-5 space-y-3">
     <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
     <input type="hidden" name="aksi" value="tambah">
@@ -118,6 +204,16 @@ $pilihan_lama = function () {
     <label class="block text-label-md">Sampai dengan (hari terakhir sanksi) *<input type="date" name="tanggal_selesai" required class="<?= $input ?>"></label>
     <button class="w-full h-11 rounded-lg bg-primary text-white font-bold">Simpan Sanksi</button>
   </form>
+
+  <form method="post" enctype="multipart/form-data" class="bg-white rounded-2xl border border-surface-container-high p-5 space-y-3">
+    <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+    <input type="hidden" name="aksi" value="csv">
+    <h2 class="text-title-lg font-bold text-primary flex items-center gap-2"><span class="material-symbols-outlined">upload_file</span>Tambah Banyak Sanksi via CSV</h2>
+    <p class="text-body-sm text-on-surface-variant">Kolom: <code>nama_wbp, bin_binti, alasan, tanggal_mulai, tanggal_selesai</code>. Tanggal boleh <code>2026-11-30</code> atau <code>30/11/2026</code>. Sanksi yang sama persis dilewati, jadi aman diunggah ulang. <a href="?template=1" class="text-primary underline">Unduh template</a></p>
+    <input type="file" name="csv" accept=".csv,text/csv" required class="w-full text-body-sm file:mr-3 file:h-10 file:px-4 file:rounded-lg file:border-0 file:bg-surface-container-high file:text-primary file:font-semibold">
+    <button class="w-full h-11 rounded-lg bg-primary text-white font-bold">Import Sanksi</button>
+  </form>
+  </div>
 
   <div class="bg-white rounded-2xl border border-surface-container-high">
     <form method="get" class="p-4 flex flex-wrap items-center gap-2 border-b border-surface-container">

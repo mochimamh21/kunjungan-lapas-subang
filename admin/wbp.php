@@ -37,36 +37,6 @@ function cari_wbp($conn, $nama, $bin) {
     return $stmt->get_result()->fetch_assoc() ?: null;
 }
 
-// Membaca CSV unggahan menjadi [nomor baris => [kolom => nilai]]; berhenti dengan pesan jika berkas/header salah.
-function baca_csv_unggahan(array $wajib) {
-    $file = $_FILES['csv']['tmp_name'] ?? '';
-    if (!$file || !is_uploaded_file($file)) {
-        flash('Pilih file CSV terlebih dahulu.', 'gagal');
-        redirect('wbp.php');
-    }
-    $isi = preg_replace('/^\xEF\xBB\xBF/', '', file_get_contents($file));
-    if (!mb_check_encoding($isi, 'UTF-8')) {
-        $isi = mb_convert_encoding($isi, 'UTF-8', 'Windows-1252');
-    }
-    $baris = preg_split('/\r\n|\r|\n/', $isi);
-    $pemisah = substr_count($baris[0] ?? '', ';') > substr_count($baris[0] ?? '', ',') ? ';' : ',';
-    $header = array_map(fn($h) => strtolower(trim($h)), str_getcsv(array_shift($baris), $pemisah));
-    $hilang = array_diff($wajib, $header);
-    if ($hilang) {
-        flash('Header CSV harus memuat kolom: ' . implode(', ', $wajib) . '. Kolom hilang: ' . implode(', ', $hilang), 'gagal');
-        redirect('wbp.php');
-    }
-    $data = [];
-    foreach ($baris as $i => $teks) {
-        if (trim($teks) === '') continue;
-        $kolom = str_getcsv($teks, $pemisah);
-        foreach ($header as $k => $nama) {
-            $data[$i + 2][$nama] = $kolom[$k] ?? '';
-        }
-    }
-    return $data;
-}
-
 function validasi_wbp(array $d) {
     $data = [
         'nama_wbp' => preg_replace('/\s+/', ' ', trim($d['nama_wbp'] ?? '')),
@@ -225,7 +195,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($aksi === 'csv_kategori') {
-        $data = baca_csv_unggahan(['nama_wbp', 'kategori']);
+        $data = baca_csv_unggahan(['nama_wbp', 'kategori'], 'wbp.php');
         $diubah = [];
         $sama = 0;
         $tidak_ada = $salah = [];

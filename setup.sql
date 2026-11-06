@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS petugas (
     password_hash VARCHAR(255) NOT NULL,
     peran ENUM('Super Admin', 'Admin', 'Petugas Loket') NOT NULL DEFAULT 'Petugas Loket',
     aktif TINYINT NOT NULL DEFAULT 1,
+    fitur VARCHAR(255) NULL, -- NULL = paket bawaan peran; selain itu daftar fitur pilihan Super Admin
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
