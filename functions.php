@@ -1,10 +1,17 @@
 <?php
 const SESI_KUNJUNGAN = [
-    1 => ['mulai' => '08:00', 'label' => '08.00 - 08.45'],
-    2 => ['mulai' => '09:00', 'label' => '09.00 - 09.45'],
-    3 => ['mulai' => '10:00', 'label' => '10.00 - 10.45'],
-    4 => ['mulai' => '11:00', 'label' => '11.00 - 11.45'],
+    1 => ['mulai' => '08:00', 'selesai' => '08:45', 'label' => '08.00 - 08.45'],
+    2 => ['mulai' => '09:00', 'selesai' => '09:45', 'label' => '09.00 - 09.45'],
+    3 => ['mulai' => '10:00', 'selesai' => '10:45', 'label' => '10.00 - 10.45'],
+    4 => ['mulai' => '11:00', 'selesai' => '11:45', 'label' => '11.00 - 11.45'],
 ];
+const CHECKIN_BATAS_MENIT = 30;
+const BLOK_ADAPTASI = 'Mapenaling';
+const MASA_ADAPTASI_HARI = 30;
+const ALASAN_ADAPTASI = 'Masa penyesuaian WBP baru pindahan (Mapenaling)';
+const DOKUMEN_RETENSI_HARI = 365;
+const DOKUMEN_SISI_MAKS = 1600;
+const DOKUMEN_MUTU_JPEG = 80;
 const KUOTA_PER_SESI = 10;
 const MAKS_ROMBONGAN = 5;
 const BATAS_HARI_PENDAFTARAN = 14;
@@ -205,6 +212,10 @@ function sanksi_pada(array $daftar_sanksi, $tanggal) {
 }
 
 function pesan_sanksi($nama_wbp, array $s) {
+    if ($s['alasan'] === ALASAN_ADAPTASI) {
+        return 'A.n ' . $nama_wbp . ' baru pindah ke Lapas Subang dan masih dalam masa penyesuaian (' . BLOK_ADAPTASI . '), sehingga tidak dapat dikunjungi dari '
+            . tanggal_indo($s['tanggal_mulai']) . ' sampai ' . tanggal_indo($s['tanggal_selesai']) . '.';
+    }
     return 'A.n ' . $nama_wbp . ' sedang menjalani sanksi dan tidak dapat dikunjungi dari ' . tanggal_indo($s['tanggal_mulai'])
         . ' sampai ' . tanggal_indo($s['tanggal_selesai']) . ' dikarenakan ' . $s['alasan'] . '.';
 }
@@ -299,11 +310,90 @@ function simpan_dokumen(array $file) {
     if (!isset(TIPE_FILE_DIIZINKAN[$mime])) {
         throw new RuntimeException('Berkas harus berformat JPG, PNG, atau PDF.');
     }
-    $nama = bin2hex(random_bytes(16)) . '.' . TIPE_FILE_DIIZINKAN[$mime];
+    $dasar = bin2hex(random_bytes(16));
+    if ($mime !== 'application/pdf' && kompres_gambar($file['tmp_name'], $mime, UPLOAD_DIR . $dasar . '.jpg')) {
+        return $dasar . '.jpg';
+    }
+    $nama = $dasar . '.' . TIPE_FILE_DIIZINKAN[$mime];
     if (!move_uploaded_file($file['tmp_name'], UPLOAD_DIR . $nama)) {
         throw new RuntimeException('Gagal menyimpan berkas. Silakan coba lagi.');
     }
     return $nama;
+}
+
+// Mengecilkan foto identitas (sisi terpanjang maks DOKUMEN_SISI_MAKS, JPEG). false = simpan berkas asli.
+function kompres_gambar($sumber, $mime, $tujuan) {
+    if (!function_exists('imagecreatefromjpeg') || !function_exists('imagejpeg')) return false;
+    $info = @getimagesize($sumber);
+    if (!$info || $info[0] * $info[1] > 16000000) return false;
+    $img = $mime === 'image/png' ? @imagecreatefrompng($sumber) : @imagecreatefromjpeg($sumber);
+    if (!$img) return false;
+
+    $diputar = false;
+    if ($mime === 'image/jpeg' && function_exists('exif_read_data')) {
+        $arah = (int)(@exif_read_data($sumber)['Orientation'] ?? 1);
+        $sudut = [3 => 180, 6 => -90, 8 => 90][$arah] ?? 0;
+        if ($sudut && ($putar = imagerotate($img, $sudut, 0))) {
+            $img = $putar;
+            $diputar = true;
+        }
+    }
+    $w = imagesx($img);
+    $h = imagesy($img);
+    $skala = min(1, DOKUMEN_SISI_MAKS / max($w, $h));
+    $lebar = max(1, (int)round($w * $skala));
+    $tinggi = max(1, (int)round($h * $skala));
+    $kanvas = imagecreatetruecolor($lebar, $tinggi);
+    imagefill($kanvas, 0, 0, imagecolorallocate($kanvas, 255, 255, 255));
+    imagecopyresampled($kanvas, $img, 0, 0, 0, 0, $lebar, $tinggi, $w, $h);
+    if (!imagejpeg($kanvas, $tujuan, DOKUMEN_MUTU_JPEG)) return false;
+
+    if ($mime === 'image/jpeg' && $skala === 1 && !$diputar && filesize($tujuan) >= filesize($sumber)) {
+        @unlink($tujuan);
+        return false;
+    }
+    return true;
+}
+
+// Foto identitas kunjungan yang lebih tua dari DOKUMEN_RETENSI_HARI dihapus; data pendaftaran tetap tersimpan.
+function dokumen_kedaluwarsa($conn) {
+    $batas = date('Y-m-d', strtotime('-' . DOKUMEN_RETENSI_HARI . ' days'));
+    $hasil = [];
+    foreach (['pendaftaran' => 'SELECT id, dokumen_file FROM pendaftaran WHERE tanggal_kunjungan < ? AND dokumen_file <> \'\'',
+              'pengikut' => 'SELECT k.id, k.dokumen_file FROM pengikut k JOIN pendaftaran p ON p.id = k.pendaftaran_id WHERE p.tanggal_kunjungan < ? AND k.dokumen_file <> \'\''] as $tabel => $sql) {
+        $stmt = $conn->prepare($sql);
+        $stmt->bind_param('s', $batas);
+        $stmt->execute();
+        foreach ($stmt->get_result() as $r) {
+            $hasil[] = [$tabel, (int)$r['id'], $r['dokumen_file']];
+        }
+    }
+    return $hasil;
+}
+
+function hapus_dokumen_kedaluwarsa($conn) {
+    $daftar = dokumen_kedaluwarsa($conn);
+    foreach ($daftar as [$tabel, $id, $file]) {
+        if (preg_match('/^[a-f0-9]{32}\.(jpg|png|pdf)$/', $file)) {
+            @unlink(UPLOAD_DIR . $file);
+        }
+        $conn->query("UPDATE $tabel SET dokumen_file = '' WHERE id = " . (int)$id);
+    }
+    return count($daftar);
+}
+
+// Dijalankan paling banyak sekali sehari saat petugas membuka dashboard.
+function hapus_dokumen_kedaluwarsa_harian($conn) {
+    pastikan_tabel_pengaturan($conn);
+    $hari_ini = date('Y-m-d');
+    $stmt = $conn->prepare("SELECT nilai FROM pengaturan WHERE kunci = 'bersih_dokumen'");
+    $stmt->execute();
+    if (($stmt->get_result()->fetch_row()[0] ?? '') === $hari_ini) return 0;
+    $n = hapus_dokumen_kedaluwarsa($conn);
+    $stmt = $conn->prepare("REPLACE INTO pengaturan (kunci, nilai) VALUES ('bersih_dokumen', ?)");
+    $stmt->bind_param('s', $hari_ini);
+    $stmt->execute();
+    return $n;
 }
 
 // Dipanggil saat GET_LOCK aktif dan SEBELUM begin_transaction (CREATE TABLE memicu commit otomatis).
@@ -342,6 +432,8 @@ const AKSES_PERAN = [
     'dashboard' => PERAN,
     'hapus_pendaftaran' => ['Super Admin', 'Admin'],
     'wbp' => ['Super Admin', 'Admin'],
+    'pindah_blok' => ['Super Admin', 'Admin'],
+    'antrian' => PERAN,
     'sanksi' => ['Super Admin', 'Admin'],
     'tutup_jadwal' => ['Super Admin', 'Admin'],
     'hari_layanan' => ['Super Admin'],
@@ -418,4 +510,151 @@ function flash($pesan = null, $jenis = 'sukses') {
 
 function boleh_lihat_bukti($kode) {
     return petugas_login() || in_array($kode, $_SESSION['bukti_diizinkan'] ?? [], true);
+}
+
+// ---------- Riwayat pindah blok & masa penyesuaian Mapenaling ----------
+
+function pastikan_tabel_riwayat_blok($conn) {
+    $conn->query("CREATE TABLE IF NOT EXISTS riwayat_blok (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        wbp_id INT NOT NULL,
+        blok_lama VARCHAR(50) NOT NULL DEFAULT '',
+        blok_baru VARCHAR(50) NOT NULL DEFAULT '',
+        tanggal DATE NOT NULL,
+        catatan VARCHAR(255) NOT NULL DEFAULT '',
+        dicatat_oleh VARCHAR(100) NOT NULL DEFAULT '',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (wbp_id) REFERENCES wbp(id) ON DELETE CASCADE,
+        INDEX idx_tanggal (tanggal)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+
+function blok_adaptasi($blok) {
+    return stripos(trim((string)$blok), BLOK_ADAPTASI) === 0;
+}
+
+// WBP baru pindahan di kamar Mapenaling tidak dapat dikunjungi selama MASA_ADAPTASI_HARI (memakai tabel sanksi).
+function terapkan_masa_adaptasi($conn, $wbp_id, $mulai, $petugas) {
+    $selesai = date('Y-m-d', strtotime($mulai . ' +' . (MASA_ADAPTASI_HARI - 1) . ' days'));
+    $alasan = ALASAN_ADAPTASI;
+    $stmt = $conn->prepare('SELECT id FROM sanksi_wbp WHERE wbp_id = ? AND alasan = ? AND tanggal_mulai = ?');
+    $stmt->bind_param('iss', $wbp_id, $alasan, $mulai);
+    $stmt->execute();
+    if ($stmt->get_result()->num_rows) return false;
+    $stmt = $conn->prepare('INSERT INTO sanksi_wbp (wbp_id, alasan, tanggal_mulai, tanggal_selesai, dicatat_oleh) VALUES (?, ?, ?, ?, ?)');
+    $stmt->bind_param('issss', $wbp_id, $alasan, $mulai, $selesai, $petugas);
+    $stmt->execute();
+    return true;
+}
+
+// Tabel riwayat_blok dan sanksi_wbp harus sudah ada (buat sebelum transaksi: CREATE TABLE memicu commit).
+// Mengembalikan true jika masa penyesuaian Mapenaling ikut diberlakukan.
+function catat_perubahan_blok($conn, $wbp_id, $blok_lama, $blok_baru, $tanggal, $petugas, $catatan = '', $adaptasi = true) {
+    $stmt = $conn->prepare('INSERT INTO riwayat_blok (wbp_id, blok_lama, blok_baru, tanggal, catatan, dicatat_oleh) VALUES (?, ?, ?, ?, ?, ?)');
+    $stmt->bind_param('isssss', $wbp_id, $blok_lama, $blok_baru, $tanggal, $catatan, $petugas);
+    $stmt->execute();
+    return $adaptasi && blok_adaptasi($blok_baru) && !blok_adaptasi($blok_lama)
+        && terapkan_masa_adaptasi($conn, $wbp_id, $tanggal, $petugas);
+}
+
+// Hasil: ['dipindah' => n, 'sama' => n, 'adaptasi' => n]
+function pindah_blok($conn, array $ids, $blok_baru, $tanggal, $petugas, $catatan = '', $adaptasi = true) {
+    pastikan_tabel_riwayat_blok($conn);
+    pastikan_tabel_sanksi($conn);
+    $hasil = ['dipindah' => 0, 'sama' => 0, 'adaptasi' => 0];
+    $ambil = $conn->prepare('SELECT blok FROM wbp WHERE id = ?');
+    $ubah = $conn->prepare('UPDATE wbp SET blok = ? WHERE id = ?');
+    foreach (array_values(array_unique(array_map('intval', $ids))) as $id) {
+        $ambil->bind_param('i', $id);
+        $ambil->execute();
+        $baris = $ambil->get_result()->fetch_row();
+        if (!$baris) continue;
+        if (strcasecmp($baris[0], $blok_baru) === 0) {
+            $hasil['sama']++;
+            continue;
+        }
+        $ubah->bind_param('si', $blok_baru, $id);
+        $ubah->execute();
+        $hasil['dipindah']++;
+        if (catat_perubahan_blok($conn, $id, $baris[0], $blok_baru, $tanggal, $petugas, $catatan, $adaptasi)) {
+            $hasil['adaptasi']++;
+        }
+    }
+    return $hasil;
+}
+
+// ---------- Check-in antrian ----------
+
+// Kolom check-in ditambahkan ke tabel pendaftaran pada database yang sudah berjalan.
+function pastikan_kolom_checkin($conn) {
+    static $sudah = false;
+    if ($sudah) return;
+    if ($conn->query("SHOW COLUMNS FROM pendaftaran LIKE 'status_checkin'")->num_rows === 0) {
+        $conn->query("ALTER TABLE pendaftaran
+            ADD status_checkin ENUM('Menunggu', 'Disetujui', 'Ditolak') NULL,
+            ADD nomor_antrian SMALLINT NULL,
+            ADD waktu_checkin DATETIME NULL,
+            ADD waktu_putusan DATETIME NULL,
+            ADD alasan_tolak VARCHAR(255) NOT NULL DEFAULT '',
+            ADD petugas_checkin VARCHAR(100) NOT NULL DEFAULT '',
+            ADD INDEX idx_antrian (tanggal_kunjungan, nomor_antrian)");
+    }
+    $conn->query("CREATE TABLE IF NOT EXISTS checkin_gagal (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        ip VARCHAR(45) NOT NULL,
+        waktu TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_ip_waktu (ip, waktu)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $sudah = true;
+}
+
+function batas_checkin($tanggal, $sesi) {
+    return strtotime($tanggal . ' ' . SESI_KUNJUNGAN[$sesi]['selesai']) - CHECKIN_BATAS_MENIT * 60;
+}
+
+function samarkan_nama($nama) {
+    $kata = preg_split('/\s+/', trim($nama));
+    return implode(' ', array_map(fn($k) => mb_substr($k, 0, 1) . str_repeat('*', min(4, max(1, mb_strlen($k) - 1))), $kata));
+}
+
+function checkin_terblokir($conn) {
+    $stmt = $conn->prepare('SELECT COUNT(*) FROM checkin_gagal WHERE ip = ? AND waktu > (NOW() - INTERVAL 10 MINUTE)');
+    $stmt->bind_param('s', $_SERVER['REMOTE_ADDR']);
+    $stmt->execute();
+    return (int)$stmt->get_result()->fetch_row()[0] >= 20;
+}
+
+function catat_checkin_gagal($conn) {
+    $stmt = $conn->prepare('INSERT INTO checkin_gagal (ip) VALUES (?)');
+    $stmt->bind_param('s', $_SERVER['REMOTE_ADDR']);
+    $stmt->execute();
+    $conn->query('DELETE FROM checkin_gagal WHERE waktu < (NOW() - INTERVAL 1 DAY)');
+}
+
+// Nomor urut per hari kunjungan, berlanjut lintas sesi, sesuai urutan persetujuan. null = sudah diputuskan petugas lain.
+function setujui_checkin($conn, $pendaftaran_id, $petugas) {
+    $lock = (int)$conn->query("SELECT GET_LOCK('lapas_antrian', 10)")->fetch_row()[0] === 1;
+    if (!$lock) return null;
+    try {
+        $stmt = $conn->prepare("SELECT tanggal_kunjungan FROM pendaftaran WHERE id = ? AND status_checkin = 'Menunggu'");
+        $stmt->bind_param('i', $pendaftaran_id);
+        $stmt->execute();
+        $tanggal = $stmt->get_result()->fetch_row()[0] ?? null;
+        if (!$tanggal) return null;
+        $stmt = $conn->prepare('SELECT COALESCE(MAX(nomor_antrian), 0) + 1 FROM pendaftaran WHERE tanggal_kunjungan = ?');
+        $stmt->bind_param('s', $tanggal);
+        $stmt->execute();
+        $nomor = (int)$stmt->get_result()->fetch_row()[0];
+        $stmt = $conn->prepare("UPDATE pendaftaran SET status_checkin = 'Disetujui', nomor_antrian = ?, waktu_putusan = NOW(), petugas_checkin = ? WHERE id = ? AND status_checkin = 'Menunggu'");
+        $stmt->bind_param('isi', $nomor, $petugas, $pendaftaran_id);
+        $stmt->execute();
+        return $stmt->affected_rows ? $nomor : null;
+    } finally {
+        $conn->query("SELECT RELEASE_LOCK('lapas_antrian')");
+    }
+}
+
+// Sesi kiosk hanya mengenali kode yang sedang di-check-in; bukti pendaftaran tetap butuh akses biasa.
+function boleh_lihat_bukti_checkin($kode) {
+    return boleh_lihat_bukti($kode) || (($_SESSION['checkin_kode'] ?? '') === $kode);
 }

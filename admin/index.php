@@ -1,6 +1,9 @@
 <?php
 require_once __DIR__ . '/../config.php';
 wajib_login_petugas();
+if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    hapus_dokumen_kedaluwarsa_harian($conn);
+}
 
 const PER_HALAMAN_DASHBOARD = 50;
 const PERIODE = ['mendatang' => 'Akan datang', 'lewat' => 'Sudah lewat', 'semua' => 'Semua'];
@@ -218,7 +221,7 @@ $tab = 'px-4 py-2 rounded-lg text-label-lg inline-flex items-center gap-1.5';
       </summary>
       <div class="border-t border-surface-container p-4 grid md:grid-cols-2 gap-4 text-body-md">
         <div class="space-y-1">
-          <p><span class="text-on-surface-variant">Identitas:</span> <?= e($d['jenis_identitas']) ?> <span class="tabular"><?= e($d['nomor_identitas']) ?></span> — <a class="text-primary underline" target="_blank" href="<?= e($dok($d['dokumen_file'])) ?>">lihat berkas</a></p>
+          <p><span class="text-on-surface-variant">Identitas:</span> <?= e($d['jenis_identitas']) ?> <span class="tabular"><?= e($d['nomor_identitas']) ?></span> — <?php if ($d['dokumen_file'] !== ''): ?><a class="text-primary underline" target="_blank" href="<?= e($dok($d['dokumen_file'])) ?>">lihat berkas</a><?php else: ?><span class="text-outline">berkas dihapus (lewat <?= DOKUMEN_RETENSI_HARI ?> hari)</span><?php endif; ?></p>
           <p><span class="text-on-surface-variant">WhatsApp:</span> <a class="text-primary underline tabular" target="_blank" rel="noopener" href="https://wa.me/62<?= e(substr($d['whatsapp'], 1)) ?>"><?= e($d['whatsapp']) ?></a></p>
           <p><span class="text-on-surface-variant">Alamat:</span> <?= e($d['alamat']) ?></p>
           <p class="text-body-sm text-outline">Didaftarkan <?= e(date('d/m/Y H:i', strtotime($d['created_at']))) ?> WIB</p>
@@ -228,7 +231,7 @@ $tab = 'px-4 py-2 rounded-lg text-label-lg inline-flex items-center gap-1.5';
           <?php if (empty($pengikut[$d['id']])): ?><p>-</p><?php else: ?>
             <ol class="list-decimal pl-5 space-y-1">
               <?php foreach ($pengikut[$d['id']] as $p): ?>
-                <li><?= e($p['nama']) ?> — <?= e($p['jenis_identitas']) ?> <span class="tabular"><?= e($p['nomor_identitas']) ?></span> (<a class="text-primary underline" target="_blank" href="<?= e($dok($p['dokumen_file'])) ?>">berkas</a>)</li>
+                <li><?= e($p['nama']) ?> — <?= e($p['jenis_identitas']) ?> <span class="tabular"><?= e($p['nomor_identitas']) ?></span> <?php if ($p['dokumen_file'] !== ''): ?>(<a class="text-primary underline" target="_blank" href="<?= e($dok($p['dokumen_file'])) ?>">berkas</a>)<?php else: ?><span class="text-outline">(berkas dihapus)</span><?php endif; ?></li>
               <?php endforeach; ?>
             </ol>
           <?php endif; ?>

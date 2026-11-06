@@ -5,6 +5,15 @@ wajib_login_petugas('wbp');
 const KOLOM_CSV = ['nama_wbp', 'bin_binti', 'kategori', 'blok', 'status', 'alasan_status'];
 const PER_HALAMAN_WBP = 50;
 
+if (isset($_GET['template_kategori'])) {
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="template-ubah-kategori.csv"');
+    echo "\xEF\xBB\xBFnama_wbp;bin_binti;kategori\n";
+    echo "Ahmad Fauzi;bin Dedi;Narapidana\n";
+    echo "Siti Aminah;binti Subur;Narapidana\n";
+    exit;
+}
+
 if (isset($_GET['template'])) {
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="template-data-wbp.csv"');
@@ -19,6 +28,43 @@ function cocokkan_pilihan($nilai, array $pilihan) {
         if (strcasecmp(trim((string)$nilai), $p) === 0) return $p;
     }
     return null;
+}
+
+function cari_wbp($conn, $nama, $bin) {
+    $stmt = $conn->prepare('SELECT id, blok FROM wbp WHERE nama_wbp = ? AND bin_binti = ?');
+    $stmt->bind_param('ss', $nama, $bin);
+    $stmt->execute();
+    return $stmt->get_result()->fetch_assoc() ?: null;
+}
+
+// Membaca CSV unggahan menjadi [nomor baris => [kolom => nilai]]; berhenti dengan pesan jika berkas/header salah.
+function baca_csv_unggahan(array $wajib) {
+    $file = $_FILES['csv']['tmp_name'] ?? '';
+    if (!$file || !is_uploaded_file($file)) {
+        flash('Pilih file CSV terlebih dahulu.', 'gagal');
+        redirect('wbp.php');
+    }
+    $isi = preg_replace('/^\xEF\xBB\xBF/', '', file_get_contents($file));
+    if (!mb_check_encoding($isi, 'UTF-8')) {
+        $isi = mb_convert_encoding($isi, 'UTF-8', 'Windows-1252');
+    }
+    $baris = preg_split('/\r\n|\r|\n/', $isi);
+    $pemisah = substr_count($baris[0] ?? '', ';') > substr_count($baris[0] ?? '', ',') ? ';' : ',';
+    $header = array_map(fn($h) => strtolower(trim($h)), str_getcsv(array_shift($baris), $pemisah));
+    $hilang = array_diff($wajib, $header);
+    if ($hilang) {
+        flash('Header CSV harus memuat kolom: ' . implode(', ', $wajib) . '. Kolom hilang: ' . implode(', ', $hilang), 'gagal');
+        redirect('wbp.php');
+    }
+    $data = [];
+    foreach ($baris as $i => $teks) {
+        if (trim($teks) === '') continue;
+        $kolom = str_getcsv($teks, $pemisah);
+        foreach ($header as $k => $nama) {
+            $data[$i + 2][$nama] = $kolom[$k] ?? '';
+        }
+    }
+    return $data;
 }
 
 function validasi_wbp(array $d) {
@@ -115,6 +161,9 @@ function hapus_wbp($conn, array $ids) {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     wajib_post_csrf();
+    pastikan_tabel_riwayat_blok($conn);
+    pastikan_tabel_sanksi($conn);
+    $petugas = $_SESSION['petugas_nama'] ?? '';
     $aksi = $_POST['aksi'] ?? '';
     $kembali = $_POST['kembali'] ?? '';
     if (!preg_match('/^wbp\.php(\?[^\r\n]*)?$/', $kembali)) {
@@ -140,7 +189,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('Header CSV harus memuat kolom: ' . implode(', ', KOLOM_CSV) . '. Kolom hilang: ' . implode(', ', $hilang), 'gagal');
             redirect('wbp.php');
         }
-        $baru = $ubah = $sama = 0;
+        $baru = $ubah = $sama = $adaptasi = 0;
         $salah = [];
         $conn->begin_transaction();
         foreach ($baris as $i => $teks) {
@@ -155,15 +204,82 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $salah[] = 'Baris ' . ($i + 2) . ": $alasan";
                 continue;
             }
+            $sebelum = cari_wbp($conn, $valid['nama_wbp'], $valid['bin_binti']);
             $hasil = simpan_wbp($conn, $valid);
             $hasil === 1 ? $baru++ : ($hasil === 2 ? $ubah++ : $sama++);
+            if ($valid['blok'] !== '' && (!$sebelum || strcasecmp($sebelum['blok'], $valid['blok']) !== 0)) {
+                $id_wbp = $sebelum['id'] ?? cari_wbp($conn, $valid['nama_wbp'], $valid['bin_binti'])['id'];
+                if (catat_perubahan_blok($conn, (int)$id_wbp, $sebelum['blok'] ?? '', $valid['blok'], date('Y-m-d'), $petugas, 'Import CSV')) $adaptasi++;
+            }
         }
         $conn->commit();
         $pesan = "Import selesai: $baru WBP baru, $ubah diperbarui, $sama tidak berubah.";
+        if ($adaptasi) {
+            $pesan .= "\n$adaptasi WBP masuk " . BLOK_ADAPTASI . ' dan otomatis tidak dapat dikunjungi ' . MASA_ADAPTASI_HARI . ' hari (bisa dicabut di menu Sanksi WBP).';
+        }
         if ($salah) {
             $pesan .= "\n" . count($salah) . " baris dilewati:\n" . implode("\n", array_slice($salah, 0, 15)) . (count($salah) > 15 ? "\n..." : '');
         }
         flash($pesan, $salah ? 'gagal' : 'sukses');
+        redirect('wbp.php');
+    }
+
+    if ($aksi === 'csv_kategori') {
+        $data = baca_csv_unggahan(['nama_wbp', 'kategori']);
+        $diubah = [];
+        $sama = 0;
+        $tidak_ada = $salah = [];
+        $conn->begin_transaction();
+        $per_nama = $conn->prepare('SELECT id, kategori FROM wbp WHERE nama_wbp = ?');
+        $per_bin = $conn->prepare('SELECT id, kategori FROM wbp WHERE nama_wbp = ? AND bin_binti = ?');
+        $ubah = $conn->prepare('UPDATE wbp SET kategori = ? WHERE id = ?');
+        foreach ($data as $no => $r) {
+            $nama = preg_replace('/\s+/', ' ', trim($r['nama_wbp']));
+            $bin = preg_replace('/\s+/', ' ', trim($r['bin_binti'] ?? ''));
+            $kategori = cocokkan_pilihan($r['kategori'], KATEGORI_WBP);
+            if (mb_strlen($nama) < 3 || !$kategori) {
+                $salah[] = "Baris $no: nama kosong atau kategori bukan Narapidana/Tahanan";
+                continue;
+            }
+            if ($bin !== '') {
+                $per_bin->bind_param('ss', $nama, $bin);
+                $per_bin->execute();
+                $cocok = $per_bin->get_result()->fetch_all(MYSQLI_ASSOC);
+            } else {
+                $per_nama->bind_param('s', $nama);
+                $per_nama->execute();
+                $cocok = $per_nama->get_result()->fetch_all(MYSQLI_ASSOC);
+            }
+            if (!$cocok) {
+                $tidak_ada[] = "Baris $no: " . trim("$nama $bin");
+            } elseif (count($cocok) > 1) {
+                $salah[] = "Baris $no: " . trim("$nama $bin") . ' cocok dengan ' . count($cocok) . ' WBP, isi kolom bin_binti';
+            } elseif ($cocok[0]['kategori'] === $kategori) {
+                $sama++;
+            } else {
+                $id_wbp = (int)$cocok[0]['id'];
+                $ubah->bind_param('si', $kategori, $id_wbp);
+                $ubah->execute();
+                $diubah[$id_wbp] = $kategori;
+            }
+        }
+        $conn->commit();
+
+        $bentrok = 0;
+        $pendaftaran = $conn->prepare('SELECT jenis_layanan, tanggal_kunjungan FROM pendaftaran WHERE wbp_id = ? AND tanggal_kunjungan >= CURDATE()');
+        foreach ($diubah as $id_wbp => $kategori) {
+            $pendaftaran->bind_param('i', $id_wbp);
+            $pendaftaran->execute();
+            foreach ($pendaftaran->get_result() as $p) {
+                if (!in_array((int)date('N', strtotime($p['tanggal_kunjungan'])), hari_diizinkan($conn, $p['jenis_layanan'], $kategori), true)) $bentrok++;
+            }
+        }
+
+        $pesan = 'Ubah kategori selesai: ' . count($diubah) . " WBP diperbarui, $sama sudah sesuai.";
+        if ($tidak_ada) $pesan .= "\n" . count($tidak_ada) . " tidak ditemukan:\n" . implode("\n", array_slice($tidak_ada, 0, 10)) . (count($tidak_ada) > 10 ? "\n..." : '');
+        if ($salah) $pesan .= "\n" . count($salah) . " baris dilewati:\n" . implode("\n", array_slice($salah, 0, 10)) . (count($salah) > 10 ? "\n..." : '');
+        if ($bentrok) $pesan .= "\nPerhatian: $bentrok pendaftaran mendatang jatuh pada hari yang bukan jadwal kategori barunya. Periksa di Dashboard.";
+        flash($pesan, ($tidak_ada || $salah || $bentrok) ? 'gagal' : 'sukses');
         redirect('wbp.php');
     }
 
@@ -216,10 +332,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($blok === '') {
                 flash('Isi blok/kamar tujuan.', 'gagal');
             } else {
-                $stmt = $conn->prepare("UPDATE wbp SET blok = ? WHERE id IN ($daftar_id)");
-                $stmt->bind_param('s', $blok);
-                $stmt->execute();
-                flash("$n WBP dipindahkan ke blok $blok.");
+                $hasil = pindah_blok($conn, $ids, $blok, date('Y-m-d'), $petugas, 'Pindah massal dari Data WBP');
+                $pesan = $hasil['dipindah'] . " WBP dipindahkan ke blok $blok." . ($hasil['sama'] ? ' ' . $hasil['sama'] . ' sudah berada di blok tersebut.' : '');
+                if ($hasil['adaptasi']) {
+                    $pesan .= "\n" . $hasil['adaptasi'] . ' WBP otomatis tidak dapat dikunjungi ' . MASA_ADAPTASI_HARI . ' hari (masa penyesuaian ' . BLOK_ADAPTASI . ').';
+                }
+                flash($pesan);
             }
         } else {
             flash('Pilih tindakan yang akan diterapkan.', 'gagal');
@@ -233,17 +351,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$valid) {
             flash('Gagal menyimpan: ' . $alasan, 'gagal');
         } elseif ($id) {
+            $lama = $conn->query('SELECT blok FROM wbp WHERE id = ' . $id)->fetch_row()[0] ?? null;
             $stmt = $conn->prepare('UPDATE wbp SET nama_wbp = ?, bin_binti = ?, kategori = ?, blok = ?, status = ?, alasan_status = ? WHERE id = ?');
             $stmt->bind_param('ssssssi', $valid['nama_wbp'], $valid['bin_binti'], $valid['kategori'], $valid['blok'], $valid['status'], $valid['alasan_status'], $id);
             try {
                 $stmt->execute();
-                flash('Data ' . $valid['nama_wbp'] . ' diperbarui.');
+                $pesan = 'Data ' . $valid['nama_wbp'] . ' diperbarui.';
+                if ($lama !== null && $valid['blok'] !== '' && strcasecmp($lama, $valid['blok']) !== 0
+                    && catat_perubahan_blok($conn, $id, $lama, $valid['blok'], date('Y-m-d'), $petugas, 'Ubah data WBP')) {
+                    $pesan .= ' WBP otomatis tidak dapat dikunjungi ' . MASA_ADAPTASI_HARI . ' hari (masa penyesuaian ' . BLOK_ADAPTASI . ').';
+                }
+                flash($pesan);
             } catch (mysqli_sql_exception $e) {
                 flash('Nama dan bin/binti tersebut sudah dipakai WBP lain.', 'gagal');
             }
         } else {
+            $sebelum = cari_wbp($conn, $valid['nama_wbp'], $valid['bin_binti']);
             simpan_wbp($conn, $valid);
-            flash('WBP ' . $valid['nama_wbp'] . ' disimpan.');
+            $pesan = 'WBP ' . $valid['nama_wbp'] . ' disimpan.';
+            if ($valid['blok'] !== '' && (!$sebelum || strcasecmp($sebelum['blok'], $valid['blok']) !== 0)) {
+                $id_wbp = $sebelum['id'] ?? cari_wbp($conn, $valid['nama_wbp'], $valid['bin_binti'])['id'];
+                if (catat_perubahan_blok($conn, (int)$id_wbp, $sebelum['blok'] ?? '', $valid['blok'], date('Y-m-d'), $petugas, 'Tambah WBP')) {
+                    $pesan .= ' WBP otomatis tidak dapat dikunjungi ' . MASA_ADAPTASI_HARI . ' hari (masa penyesuaian ' . BLOK_ADAPTASI . ').';
+                }
+            }
+            flash($pesan);
         }
         redirect($kembali);
     }
@@ -325,6 +457,16 @@ $warna_status = ['Tersedia' => 'bg-[#ECFDF5] text-[#065F46]', 'Isolasi' => 'bg-[
       <input name="blok" placeholder="Blok / kamar" list="daftar-blok" class="<?= $input ?>">
     </div>
     <button class="mt-3 h-10 px-4 rounded-lg bg-primary text-white font-bold">Simpan</button>
+  </form>
+  <form method="post" enctype="multipart/form-data" class="bg-white rounded-2xl border border-surface-container-high p-5 lg:col-span-2">
+    <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+    <input type="hidden" name="aksi" value="csv_kategori">
+    <h2 class="text-title-lg font-bold text-primary flex items-center gap-2"><span class="material-symbols-outlined">sync_alt</span>Ubah Kategori Massal via CSV</h2>
+    <p class="text-body-sm text-on-surface-variant mt-1 mb-3">Untuk mengubah banyak WBP dari Tahanan menjadi Narapidana (atau sebaliknya) sekaligus. Kolom: <code>nama_wbp, bin_binti, kategori</code>. Hanya kategori yang diubah; status, blok, dan data lain tidak tersentuh. <a href="?template_kategori=1" class="text-primary underline">Unduh template</a></p>
+    <div class="flex flex-col sm:flex-row gap-2">
+      <input type="file" name="csv" accept=".csv,text/csv" required class="flex-1 text-body-sm file:mr-3 file:h-10 file:px-4 file:rounded-lg file:border-0 file:bg-surface-container-high file:text-primary file:font-semibold">
+      <button class="h-10 px-4 rounded-lg bg-primary text-white font-bold" onclick="return confirm('Terapkan perubahan kategori dari file CSV ini?')">Terapkan Kategori</button>
+    </div>
   </form>
 </div>
 

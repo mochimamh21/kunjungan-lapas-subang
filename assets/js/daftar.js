@@ -258,6 +258,18 @@
     $('pilihan-sesi').classList.remove('hidden');
   }
 
+  // Berkas identitas baru bisa dipilih setelah pernyataan "dokumen asli" dicentang.
+  form.addEventListener('change', (ev) => {
+    const cek = ev.target.closest('.cek-dokumen-asli');
+    if (!cek) return;
+    const wadah = cek.closest('div');
+    const berkas = wadah.querySelector('input[type="file"]');
+    const penanda = wadah.querySelector('input[name="pengikut_asli[]"]');
+    if (penanda) penanda.value = cek.checked ? '1' : '0';
+    berkas.disabled = !cek.checked;
+    if (!cek.checked) berkas.value = '';
+  });
+
   // ---------- Kirim ----------
   function validasiKlien() {
     const salah = [];
@@ -268,7 +280,8 @@
     if (nilai('jenis_identitas') === 'KTP' && !/^\d{16}$/.test(nilai('nomor_identitas'))) salah.push('NIK pengunjung utama harus 16 digit angka.');
     else if (!nilai('nomor_identitas')) salah.push('Nomor identitas pengunjung utama wajib diisi.');
     if (!/^(\+?62|0)8\d{8,12}$/.test(nilai('whatsapp').replace(/[\s-]/g, ''))) salah.push('Nomor WhatsApp tidak valid (contoh: 081234567890).');
-    if (!$('dokumen_ketua').files.length) salah.push('Unggah foto identitas pengunjung utama.');
+    if (!$('dokumen_asli').checked) salah.push('Centang pernyataan bahwa dokumen identitas pengunjung utama adalah dokumen asli, bukan fotokopi.');
+    else if (!$('dokumen_ketua').files.length) salah.push('Unggah foto identitas pengunjung utama.');
     if (nilai('alamat').length < 10) salah.push('Alamat lengkap wajib diisi.');
 
     const terlaluBesar = [...form.querySelectorAll('input[type="file"]')].some((f) => f.files[0] && f.files[0].size > 2 * 1024 * 1024);
@@ -283,7 +296,8 @@
       if (!jenis) salah.push('Pilih jenis identitas pengunjung ke-' + no + '.');
       if (jenis === 'KTP' && !/^\d{16}$/.test(nomor)) salah.push('NIK pengunjung ke-' + no + ' harus 16 digit angka.');
       else if (!nomor) salah.push('Nomor identitas pengunjung ke-' + no + ' wajib diisi.');
-      if (!el.querySelector('[name="pengikut_dokumen[]"]').files.length) salah.push('Unggah foto identitas pengunjung ke-' + no + '.');
+      if (!el.querySelector('.cek-dokumen-asli').checked) salah.push('Centang pernyataan dokumen asli (bukan fotokopi) untuk pengunjung ke-' + no + '.');
+      else if (!el.querySelector('[name="pengikut_dokumen[]"]').files.length) salah.push('Unggah foto identitas pengunjung ke-' + no + '.');
     });
 
     if (!$('wbp_id').value) salah.push('Pilih WBP yang akan dikunjungi dari hasil pencarian.');

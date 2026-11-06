@@ -43,9 +43,16 @@ CREATE TABLE IF NOT EXISTS pendaftaran (
     tanggal_kunjungan DATE NOT NULL,
     sesi TINYINT NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    status_checkin ENUM('Menunggu', 'Disetujui', 'Ditolak') NULL,
+    nomor_antrian SMALLINT NULL,
+    waktu_checkin DATETIME NULL,
+    waktu_putusan DATETIME NULL,
+    alasan_tolak VARCHAR(255) NOT NULL DEFAULT '',
+    petugas_checkin VARCHAR(100) NOT NULL DEFAULT '',
     FOREIGN KEY (wbp_id) REFERENCES wbp(id),
     INDEX idx_jadwal (tanggal_kunjungan, sesi, jenis_layanan),
-    INDEX idx_identitas (nomor_identitas)
+    INDEX idx_identitas (nomor_identitas),
+    INDEX idx_antrian (tanggal_kunjungan, nomor_antrian)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS pengikut (
@@ -94,4 +101,26 @@ CREATE TABLE IF NOT EXISTS jadwal_tutup (
     alasan VARCHAR(255) NOT NULL DEFAULT '',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_tanggal (tanggal)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Riwayat pindah blok/kamar WBP (menu Pindah Blok).
+CREATE TABLE IF NOT EXISTS riwayat_blok (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    wbp_id INT NOT NULL,
+    blok_lama VARCHAR(50) NOT NULL DEFAULT '',
+    blok_baru VARCHAR(50) NOT NULL DEFAULT '',
+    tanggal DATE NOT NULL,
+    catatan VARCHAR(255) NOT NULL DEFAULT '',
+    dicatat_oleh VARCHAR(100) NOT NULL DEFAULT '',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (wbp_id) REFERENCES wbp(id) ON DELETE CASCADE,
+    INDEX idx_tanggal (tanggal)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Pembatas percobaan kode salah di halaman check-in kiosk.
+CREATE TABLE IF NOT EXISTS checkin_gagal (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    ip VARCHAR(45) NOT NULL,
+    waktu TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_ip_waktu (ip, waktu)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

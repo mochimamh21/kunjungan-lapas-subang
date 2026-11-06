@@ -77,8 +77,12 @@ require __DIR__ . '/includes/header.php';
         </div>
         <div>
           <label class="<?= $kelas_label ?>" for="dokumen_ketua">Unggah Foto Identitas *</label>
-          <input class="block w-full text-body-sm text-on-surface-variant file:mr-3 file:h-11 file:px-4 file:rounded-lg file:border-0 file:bg-primary file:text-white file:font-semibold border-2 border-dashed border-outline-variant rounded-lg bg-surface-bright p-1" type="file" id="dokumen_ketua" name="dokumen_ketua" accept=".jpg,.jpeg,.png,.pdf" required>
-          <p class="text-body-sm text-on-surface-variant mt-1">JPG, PNG, atau PDF. Maks. 2 MB.</p>
+          <label class="flex items-start gap-2 mb-2 text-body-sm text-primary cursor-pointer">
+            <input type="checkbox" id="dokumen_asli" name="dokumen_asli" value="1" class="cek-dokumen-asli mt-0.5 w-4 h-4 accent-primary" data-file="dokumen_ketua">
+            <span>Saya menyatakan dokumen yang diunggah adalah <strong>dokumen asli, bukan fotokopi</strong>.</span>
+          </label>
+          <input class="block w-full text-body-sm text-on-surface-variant file:mr-3 file:h-11 file:px-4 file:rounded-lg file:border-0 file:bg-primary file:text-white file:font-semibold border-2 border-dashed border-outline-variant rounded-lg bg-surface-bright p-1 disabled:opacity-50 disabled:cursor-not-allowed" type="file" id="dokumen_ketua" name="dokumen_ketua" accept=".jpg,.jpeg,.png,.pdf" required disabled>
+          <p class="text-body-sm text-on-surface-variant mt-1">Centang pernyataan di atas untuk membuka unggah berkas. JPG, PNG, atau PDF. Maks. 2 MB.</p>
         </div>
         <div class="md:col-span-2">
           <label class="<?= $kelas_label ?>" for="alamat">Alamat Lengkap Sesuai Identitas *</label>
@@ -277,7 +281,12 @@ require __DIR__ . '/includes/header.php';
       </div>
       <div class="md:col-span-2">
         <label class="<?= $kelas_label ?>">Unggah Foto Identitas *</label>
-        <input class="block w-full text-body-sm text-on-surface-variant file:mr-3 file:h-10 file:px-4 file:rounded-lg file:border-0 file:bg-primary file:text-white file:font-semibold border-2 border-dashed border-outline-variant rounded-lg bg-white p-1" type="file" name="pengikut_dokumen[]" accept=".jpg,.jpeg,.png,.pdf" required>
+        <label class="flex items-start gap-2 mb-2 text-body-sm text-primary cursor-pointer">
+          <input type="hidden" name="pengikut_asli[]" value="0">
+          <input type="checkbox" class="cek-dokumen-asli mt-0.5 w-4 h-4 accent-primary">
+          <span>Saya menyatakan dokumen yang diunggah adalah <strong>dokumen asli, bukan fotokopi</strong>.</span>
+        </label>
+        <input class="block w-full text-body-sm text-on-surface-variant file:mr-3 file:h-10 file:px-4 file:rounded-lg file:border-0 file:bg-primary file:text-white file:font-semibold border-2 border-dashed border-outline-variant rounded-lg bg-white p-1 disabled:opacity-50 disabled:cursor-not-allowed" type="file" name="pengikut_dokumen[]" accept=".jpg,.jpeg,.png,.pdf" required disabled>
       </div>
     </div>
   </div>

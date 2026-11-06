@@ -31,6 +31,7 @@ if ($whatsapp === null) $kesalahan[] = 'Nomor WhatsApp tidak valid (contoh: 0812
 if (mb_strlen($alamat) < 10 || mb_strlen($alamat) > 255) $kesalahan[] = 'Alamat lengkap wajib diisi.';
 if (!isset(SESI_KUNJUNGAN[$sesi]) || !DateTime::createFromFormat('Y-m-d', $tanggal)) $kesalahan[] = 'Pilih tanggal dan sesi kunjungan.';
 if (empty($_POST['pernyataan'])) $kesalahan[] = 'Centang pernyataan kebenaran data.';
+if (empty($_POST['dokumen_asli'])) $kesalahan[] = 'Centang pernyataan bahwa dokumen identitas pengunjung utama adalah dokumen asli, bukan fotokopi.';
 
 $pengikut = [];
 $daftar_nama = $_POST['pengikut_nama'] ?? [];
@@ -44,6 +45,7 @@ if (count($daftar_nama) > MAKS_ROMBONGAN - 1) {
         $nomor_p = strtoupper(preg_replace('/\s+/', '', (string)($_POST['pengikut_nomor_identitas'][$i] ?? '')));
         $no = $i + 2;
         if (mb_strlen($nama_pengikut) < 3) $kesalahan[] = "Nama pengunjung ke-$no wajib diisi.";
+        if (($_POST['pengikut_asli'][$i] ?? '0') !== '1') $kesalahan[] = "Centang pernyataan dokumen asli (bukan fotokopi) untuk pengunjung ke-$no.";
         if (!in_array($jenis_p, JENIS_IDENTITAS, true)) $kesalahan[] = "Pilih jenis identitas pengunjung ke-$no.";
         elseif (!nomor_identitas_valid($jenis_p, $nomor_p)) $kesalahan[] = "Nomor identitas pengunjung ke-$no tidak valid.";
         $pengikut[] = ['nama' => $nama_pengikut, 'jenis' => $jenis_p, 'nomor' => $nomor_p, 'index' => $i];

@@ -2,7 +2,9 @@
 // Variabel: $judul_halaman, $menu_aktif (kunci dari $menu di bawah, atau 'akun')
 $menu = [
     'dashboard' => ['Dashboard', 'index.php', 'dashboard', 'dashboard'],
+    'antrian' => ['Antrian Check-in', 'antrian.php', 'confirmation_number', 'antrian'],
     'wbp' => ['Data WBP', 'wbp.php', 'person_search', 'wbp'],
+    'pindah_blok' => ['Pindah Blok', 'pindah-blok.php', 'swap_horiz', 'pindah_blok'],
     'jadwal' => ['Pengaturan Jadwal', 'jadwal.php', 'calendar_month', 'tutup_jadwal'],
     'larangan' => ['Sanksi WBP', 'larangan.php', 'gavel', 'sanksi'],
     'pengaturan' => ['Pengaturan Situs', 'pengaturan.php', 'tune', 'logo'],
