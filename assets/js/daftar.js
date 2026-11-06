@@ -322,7 +322,13 @@
     try {
       const res = await (await fetch('api/submit.php', { method: 'POST', body: new FormData(form) })).json();
       if (res.success) {
-        window.location.href = res.data.redirect;
+        const modal = $('modal-ketentuan');
+        const centang = $('setuju-ketentuan');
+        const lanjut = $('lanjut-bukti');
+        centang.addEventListener('change', () => { lanjut.disabled = !centang.checked; });
+        lanjut.addEventListener('click', () => { window.location.href = res.data.redirect; });
+        modal.classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
         return;
       }
       tampilkanKesalahan((res.data && res.data.kesalahan) || [res.message]);

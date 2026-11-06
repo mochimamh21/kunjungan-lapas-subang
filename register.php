@@ -207,6 +207,55 @@ require __DIR__ . '/includes/header.php';
   </div>
 </div>
 
+<div id="modal-ketentuan" class="hidden fixed inset-0 z-[70] bg-primary/70 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="judul-ketentuan">
+  <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+    <div class="bg-primary text-white px-6 py-4">
+      <p class="text-label-md text-secondary-fixed flex items-center gap-2"><span class="material-symbols-outlined text-[18px]">check_circle</span>Pendaftaran berhasil</p>
+      <h3 id="judul-ketentuan" class="text-title-lg font-bold mt-1">Ketentuan Barang Bawaan Saat Kunjungan dan Penitipan Barang</h3>
+    </div>
+    <div class="overflow-y-auto px-6 py-5 space-y-5 text-body-md text-on-surface">
+      <section>
+        <h4 class="font-bold text-error flex items-center gap-2 mb-2"><span class="material-symbols-outlined">cancel</span>Barang bawaan kunjungan yang DILARANG</h4>
+        <ul class="list-disc pl-6 space-y-1">
+          <li>Senjata api dan senjata tajam.</li>
+          <li>Narkoba (Sabu, Ganja, Obat-obatan terlarang, dan yang lainnya).</li>
+          <li>Handphone dan alat komunikasi lainnya.</li>
+          <li>Makanan/Minuman berbahaya dan yang mengandung alkohol.</li>
+          <li>Makanan cemilan <em>(snack)</em> dalam bentuk apapun.</li>
+          <li>Minuman kemasan berwarna <em>(soft drink)</em> dalam bentuk apapun.</li>
+          <li>Air mineral kemasan.</li>
+          <li>Rokok, vape, pods, dan sejenisnya.</li>
+          <li>Sendok garpu dan sejenisnya yang terbuat dari logam.</li>
+        </ul>
+      </section>
+      <section>
+        <h4 class="font-bold text-green-700 flex items-center gap-2 mb-2"><span class="material-symbols-outlined">check_circle</span>Barang bawaan kunjungan yang DIPERKENANKAN</h4>
+        <ul class="list-disc pl-6 space-y-1">
+          <li>Makanan olahan dari rumah (Nasi, Lauk Pauk, dan Sayur) dengan porsi sesuai jumlah pengunjung ditambah 1 orang yang dikunjungi.</li>
+          <li>Buah-buahan sebanyak maksimal 500 gram dengan syarat sudah dikupas.</li>
+          <li>Obat-obatan yang diperlukan oleh warga binaan dengan catatan ada persetujuan dari Klinik Pratama Lapas Subang sebelum diserahkan kepada warga binaan hanya pada saat waktu kunjungan, tidak berlaku pada penitipan barang.</li>
+          <li>Pakaian yang diperbolehkan masuk hanya baju dalam (singlet) maksimal 2 (dua) lembar, celana dalam maksimal 2 (dua) lembar, dan baju koko maksimal 1 (lembar).</li>
+        </ul>
+      </section>
+      <section class="rounded-xl bg-secondary-fixed/40 border border-secondary-fixed p-4">
+        <h4 class="font-bold text-primary flex items-center gap-2 mb-2"><span class="material-symbols-outlined">priority_high</span>Perhatian</h4>
+        <ul class="list-disc pl-6 space-y-1 font-semibold">
+          <li>Semua barang dan makanan yang masuk wajib dilakukan pemeriksaan secara manual.</li>
+          <li>Jika ditemukan barang terlarang (Narkoba, Handphone atau alat komunikasi lainnya, Senjata api, dan Senjata tajam) akan ditindaklanjuti sesuai dengan ketentuan yang berlaku.</li>
+          <li>Barang yang tidak diperbolehkan masuk agar dibawa pulang kembali dan tidak dititipkan di tempat pendaftaran kunjungan.</li>
+        </ul>
+      </section>
+    </div>
+    <div class="border-t border-surface-container-high px-6 py-4 space-y-3">
+      <label class="flex items-start gap-3 cursor-pointer">
+        <input type="checkbox" id="setuju-ketentuan" class="mt-1 w-5 h-5 accent-primary">
+        <span class="text-body-md font-semibold">Saya sudah membaca dan setuju dengan ketentuan di atas.</span>
+      </label>
+      <button type="button" id="lanjut-bukti" disabled class="w-full h-12 rounded-lg bg-primary text-white font-bold inline-flex items-center justify-center gap-2 hover:bg-primary-container disabled:bg-surface-container-high disabled:text-outline disabled:cursor-not-allowed">Lanjut ke Bukti<span class="material-symbols-outlined">arrow_forward</span></button>
+    </div>
+  </div>
+</div>
+
 <template id="template-pengikut">
   <div class="pengikut rounded-xl border border-surface-container-high bg-surface-container-low p-4">
     <div class="flex items-center justify-between mb-4">
