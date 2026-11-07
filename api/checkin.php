@@ -67,7 +67,10 @@ function detail_checkin($conn, array $d) {
         'ktp_url' => berkas_ada($d['dokumen_file']) ? "foto.php?kode=$k&berkas=ktp" : null,
         'ktp_pdf' => substr($d['dokumen_file'], -4) === '.pdf',
         'pengikut' => $pengikut,
-        'peringatan' => peringatan_kunjungan($conn, $d['wbp_id'], $nama_wbp, $w['status'], $w['alasan_status'], $d['tanggal_kunjungan']),
+        'peringatan' => array_merge(
+            peringatan_kunjungan($conn, $d['wbp_id'], $nama_wbp, $w['status'], $w['alasan_status'], $d['tanggal_kunjungan']),
+            peringatan_blokir($conn, array_column(array_map(fn($p) => [$p['nomor'], 'Pengunjung ' . $p['nama']], $pengikut), 1, 0) + [$d['nomor_identitas'] => 'Pengunjung utama ' . $d['nama_ketua']], $d['tanggal_kunjungan'])
+        ),
     ];
 }
 

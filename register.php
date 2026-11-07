@@ -217,7 +217,10 @@ require __DIR__ . '/includes/header.php';
       <h3 class="text-title-lg font-bold text-error">Kunjungan Tidak Dapat Dilakukan</h3>
     </div>
     <p id="modal-wbp-pesan" class="text-body-lg text-on-surface"></p>
-    <button type="button" id="modal-wbp-tutup" class="mt-6 w-full h-11 rounded-lg bg-primary text-white font-bold">Mengerti</button>
+    <div class="mt-6 flex flex-wrap gap-3">
+      <span id="modal-wbp-dokumen" class="contents"></span>
+      <button type="button" id="modal-wbp-tutup" class="flex-1 min-w-[120px] h-11 rounded-lg bg-primary text-white font-bold">Mengerti</button>
+    </div>
   </div>
 </div>
 

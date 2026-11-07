@@ -116,8 +116,10 @@ function hapus_wbp($conn, array $ids) {
             $ditolak[] = "$nama ({$w['jumlah']} pendaftaran)";
             continue;
         }
+        $berkas_sanksi = array_column($conn->query('SELECT dokumen_file FROM sanksi_wbp WHERE wbp_id = ' . (int)$id)->fetch_all(MYSQLI_ASSOC), 'dokumen_file');
         $hapus->bind_param('i', $id);
         $hapus->execute();
+        array_map('hapus_berkas_upload', $berkas_sanksi);
         $terhapus[] = $nama;
     }
     $pesan = $terhapus ? count($terhapus) . ' WBP dihapus' . (count($terhapus) <= 20 ? ': ' . implode(', ', $terhapus) : '') . '.' : '';

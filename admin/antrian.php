@@ -45,7 +45,7 @@ $semua = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $pengikut_per = [];
 if ($semua) {
     $ids = implode(',', array_map('intval', array_column($semua, 'id')));
-    foreach ($conn->query("SELECT pendaftaran_id, nama, dokumen_file FROM pengikut WHERE pendaftaran_id IN ($ids) ORDER BY id") as $r) {
+    foreach ($conn->query("SELECT pendaftaran_id, nama, nomor_identitas, dokumen_file FROM pengikut WHERE pendaftaran_id IN ($ids) ORDER BY id") as $r) {
         $pengikut_per[(int)$r['pendaftaran_id']][] = $r;
     }
 }
@@ -78,6 +78,11 @@ foreach ($semua as $r) {
         case 'Menunggu':
             $r['pengikut'] = $pengikut_per[(int)$r['id']] ?? [];
             $r['peringatan'] = peringatan_kunjungan($conn, $r['wbp_id'], trim($r['nama_wbp'] . ' ' . $r['bin_binti']), $r['status_wbp'], $r['alasan_status'], $tanggal);
+            $orang = [$r['nomor_identitas'] => 'Pengunjung utama ' . $r['nama_ketua']];
+            foreach ($r['pengikut'] as $p) {
+                $orang[$p['nomor_identitas']] = 'Pengunjung ' . $p['nama'];
+            }
+            $r['peringatan'] = array_merge($r['peringatan'], peringatan_blokir($conn, $orang, $tanggal));
             $menunggu[] = $r;
             break;
         case 'Disetujui': $disetujui[] = $r; break;

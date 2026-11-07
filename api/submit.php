@@ -69,6 +69,19 @@ if (!$kesalahan && ($sanksi = sanksi_pada(sanksi_wbp($conn, $wbp_id, $tanggal, $
     $kesalahan[] = pesan_sanksi($wbp['nama_wbp'], $sanksi) . ' Silakan pilih tanggal setelah masa sanksi berakhir.';
 }
 
+if (DateTime::createFromFormat('Y-m-d', $tanggal)) {
+    foreach (blokir_pengunjung($conn, array_merge([$nomor_identitas], array_column($pengikut, 'nomor')), $tanggal, $tanggal) as $b) {
+        if ($b['nomor_identitas'] === normalisasi_nomor_identitas($nomor_identitas)) {
+            $kesalahan[] = 'Pengunjung utama tidak dapat mendaftar. ' . pesan_blokir($b) . ' ' . saran_blokir($b);
+        }
+        foreach ($pengikut as $i => $p) {
+            if ($b['nomor_identitas'] === normalisasi_nomor_identitas($p['nomor'])) {
+                $kesalahan[] = 'Pengunjung ke-' . ($i + 2) . ' tidak dapat ikut rombongan. ' . pesan_blokir($b) . ' Hapus pengunjung tersebut dari daftar rombongan.';
+            }
+        }
+    }
+}
+
 if ($kesalahan) {
     json_response(false, 'Periksa kembali isian formulir.', ['kesalahan' => $kesalahan]);
 }

@@ -5,6 +5,26 @@
   let kalenderData = [];
   let tanggalTerpilih = null;
 
+  // Popup pemberitahuan; $dokumen = daftar {url} dokumen pendukung yang dapat dibuka pengunjung.
+  function bukaModal(pesan, dokumen) {
+    $('modal-wbp-pesan').textContent = pesan;
+    const area = $('modal-wbp-dokumen');
+    area.replaceChildren();
+    (dokumen || []).forEach((d, i, semua) => {
+      const a = document.createElement('a');
+      a.href = d.url;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.className = 'flex-1 min-w-[120px] h-11 rounded-lg border-2 border-primary text-primary font-bold inline-flex items-center justify-center gap-1';
+      const ikon = document.createElement('span');
+      ikon.className = 'material-symbols-outlined text-[18px]';
+      ikon.textContent = 'description';
+      a.append(ikon, document.createTextNode(semua.length > 1 ? 'Dokumen ' + (i + 1) : 'Lihat Dokumen'));
+      area.appendChild(a);
+    });
+    $('modal-wbp').classList.remove('hidden');
+  }
+
   // ---------- Rombongan ----------
   const daftarPengikut = $('daftar-pengikut');
 
@@ -100,11 +120,10 @@
   function pilihWbp(w) {
     saran.classList.add('hidden');
     if (w.status !== 'Tersedia') {
-      $('modal-wbp-pesan').textContent = 'A.n ' + w.nama_wbp + (w.bin_binti ? ' ' + w.bin_binti : '') +
+      bukaModal('A.n ' + w.nama_wbp + (w.bin_binti ? ' ' + w.bin_binti : '') +
         ' sedang dalam status ' + w.status.toLowerCase() +
         (w.alasan_status ? ' dikarenakan ' + w.alasan_status : '') +
-        '. Pendaftaran belum dapat dilakukan. Silakan hubungi petugas untuk informasi lebih lanjut.';
-      $('modal-wbp').classList.remove('hidden');
+        '. Pendaftaran belum dapat dilakukan. Silakan hubungi petugas untuk informasi lebih lanjut.');
       resetWbp();
       return;
     }
@@ -161,10 +180,9 @@
       const sanksi = res.data.pesan_sanksi || [];
       if (tampilkanSanksi && sanksi.length) {
         const adaTanggal = kalenderData.some((h) => h.diizinkan);
-        $('modal-wbp-pesan').textContent = sanksi.join(' ') + (adaTanggal
+        bukaModal(sanksi.join(' ') + (adaTanggal
           ? ' Tanggal selama masa sanksi tidak dapat dipilih. Silakan pilih tanggal setelah sanksi berakhir.'
-          : ' Belum ada tanggal kunjungan yang dapat dipilih saat ini.');
-        $('modal-wbp').classList.remove('hidden');
+          : ' Belum ada tanggal kunjungan yang dapat dipilih saat ini.'), res.data.dokumen_sanksi);
       }
     } catch (e) {
       $('jadwal-placeholder').textContent = 'Gagal memuat jadwal: ' + e.message;
@@ -268,6 +286,28 @@
     if (penanda) penanda.value = cek.checked ? '1' : '0';
     berkas.disabled = !cek.checked;
     if (!cek.checked) berkas.value = '';
+  });
+
+  // Pemeriksaan blokir: begitu nomor identitas diisi (pengunjung utama maupun pengikut), cek apakah diblokir.
+  form.addEventListener('focusout', async (ev) => {
+    const kolom = ev.target;
+    const pengikut = kolom.name === 'pengikut_nomor_identitas[]';
+    if (kolom.name !== 'nomor_identitas' && !pengikut) return;
+    const nomor = kolom.value.replace(/\s+/g, '').toUpperCase();
+    if (nomor.length < 4 || kolom.dataset.dicek === nomor) return;
+    kolom.dataset.dicek = nomor;
+    try {
+      const res = await (await fetch('api/cek-blokir.php?nomor=' + encodeURIComponent(nomor))).json();
+      if (!res.success || !res.data.blokir) return;
+      let pesan = res.data.pesan + ' ' + res.data.saran;
+      if (pengikut) {
+        const no = [...daftarPengikut.querySelectorAll('.pengikut')].indexOf(kolom.closest('.pengikut')) + 2;
+        pesan = 'Pengunjung ke-' + no + ' tidak dapat ikut rombongan. ' + pesan + ' Hapus pengunjung tersebut dari daftar rombongan.';
+      } else {
+        pesan = 'Pengunjung utama tidak dapat mendaftar. ' + pesan;
+      }
+      bukaModal(pesan);
+    } catch (e) { /* pemeriksaan akhir tetap dilakukan server saat formulir dikirim */ }
   });
 
   // Pratinjau pas foto agar pengunjung bisa memastikan fotonya benar.

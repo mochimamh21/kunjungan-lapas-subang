@@ -57,4 +57,8 @@ json_response(true, 'OK', [
     'kategori' => $wbp['kategori'],
     'kalender' => $kalender,
     'pesan_sanksi' => array_map(fn($s) => pesan_sanksi($nama_wbp, $s), $sanksi),
+    'dokumen_sanksi' => array_values(array_map(
+        fn($s) => ['url' => 'dokumen-sanksi.php?id=' . (int)$s['id']],
+        array_filter($sanksi, fn($s) => ($s['dokumen_file'] ?? '') !== '')
+    )),
 ]);

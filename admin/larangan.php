@@ -14,15 +14,6 @@ if (isset($_GET['template'])) {
     exit;
 }
 
-// Menerima 2026-11-30 atau 30/11/2026 atau 30-11-2026; null jika tidak valid.
-function tanggal_csv($teks) {
-    $teks = trim((string)$teks);
-    if (preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})$/', $teks, $m)) [$t, $b, $h] = [$m[1], $m[2], $m[3]];
-    elseif (preg_match('/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/', $teks, $m)) [$h, $b, $t] = [$m[1], $m[2], $m[3]];
-    else return null;
-    return checkdate((int)$b, (int)$h, (int)$t) ? sprintf('%04d-%02d-%02d', $t, $b, $h) : null;
-}
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     wajib_post_csrf();
     $aksi = $_POST['aksi'] ?? '';
@@ -96,6 +87,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($aksi === 'hapus') {
         $id = (int)($_POST['id'] ?? 0);
+        $stmt = $conn->prepare('SELECT dokumen_file FROM sanksi_wbp WHERE id = ?');
+        $stmt->bind_param('i', $id);
+        $stmt->execute();
+        hapus_berkas_upload($stmt->get_result()->fetch_row()[0] ?? '');
         $stmt = $conn->prepare('DELETE FROM sanksi_wbp WHERE id = ?');
         $stmt->bind_param('i', $id);
         $stmt->execute();
@@ -110,11 +105,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $mulai = $_POST['tanggal_mulai'] ?? '';
         $selesai = $_POST['tanggal_selesai'] ?? '';
 
+        $dok_lama = '';
         if ($aksi === 'ubah') {
-            $stmt = $conn->prepare('SELECT wbp_id FROM sanksi_wbp WHERE id = ?');
+            $stmt = $conn->prepare('SELECT wbp_id, dokumen_file FROM sanksi_wbp WHERE id = ?');
             $stmt->bind_param('i', $id);
             $stmt->execute();
-            $wbp_id = (int)($stmt->get_result()->fetch_row()[0] ?? 0);
+            [$wbp_id, $dok_lama] = $stmt->get_result()->fetch_row() ?: [0, ''];
+            $wbp_id = (int)$wbp_id;
         }
         $stmt = $conn->prepare('SELECT id, nama_wbp, bin_binti FROM wbp WHERE id = ?');
         $stmt->bind_param('i', $wbp_id);
@@ -131,13 +128,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect('larangan.php');
         }
 
+        $dok_baru = null;
+        if (($_FILES['dokumen']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+            try {
+                $dok_baru = simpan_dokumen($_FILES['dokumen']);
+            } catch (RuntimeException $e) {
+                flash($e->getMessage(), 'gagal');
+                redirect('larangan.php');
+            }
+        }
+
         if ($aksi === 'ubah') {
-            $stmt = $conn->prepare('UPDATE sanksi_wbp SET alasan = ?, tanggal_mulai = ?, tanggal_selesai = ? WHERE id = ?');
-            $stmt->bind_param('sssi', $alasan, $mulai, $selesai, $id);
+            $dokumen = $dok_lama;
+            if ($dok_baru !== null) {
+                hapus_berkas_upload($dok_lama);
+                $dokumen = $dok_baru;
+            } elseif (!empty($_POST['hapus_dokumen'])) {
+                hapus_berkas_upload($dok_lama);
+                $dokumen = '';
+            }
+            $stmt = $conn->prepare('UPDATE sanksi_wbp SET alasan = ?, tanggal_mulai = ?, tanggal_selesai = ?, dokumen_file = ? WHERE id = ?');
+            $stmt->bind_param('ssssi', $alasan, $mulai, $selesai, $dokumen, $id);
         } else {
             $petugas = $_SESSION['petugas_nama'] ?? '';
-            $stmt = $conn->prepare('INSERT INTO sanksi_wbp (wbp_id, alasan, tanggal_mulai, tanggal_selesai, dicatat_oleh) VALUES (?, ?, ?, ?, ?)');
-            $stmt->bind_param('issss', $wbp_id, $alasan, $mulai, $selesai, $petugas);
+            $dokumen = $dok_baru ?? '';
+            $stmt = $conn->prepare('INSERT INTO sanksi_wbp (wbp_id, alasan, tanggal_mulai, tanggal_selesai, dicatat_oleh, dokumen_file) VALUES (?, ?, ?, ?, ?, ?)');
+            $stmt->bind_param('isssss', $wbp_id, $alasan, $mulai, $selesai, $petugas, $dokumen);
         }
         $stmt->execute();
 
@@ -184,7 +200,7 @@ $pilihan_lama = function () {
 ?>
 <div class="grid lg:grid-cols-[400px_1fr] gap-4 items-start">
   <div class="space-y-4">
-  <form method="post" class="form-sanksi bg-white rounded-2xl border border-surface-container-high p-5 space-y-3">
+  <form method="post" enctype="multipart/form-data" class="form-sanksi bg-white rounded-2xl border border-surface-container-high p-5 space-y-3">
     <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
     <input type="hidden" name="aksi" value="tambah">
     <input type="hidden" name="wbp_id" id="wbp_id">
@@ -202,6 +218,10 @@ $pilihan_lama = function () {
       <label class="block text-label-md">Lama<select class="pilih-lama <?= $input ?>"><?= $pilihan_lama() ?></select></label>
     </div>
     <label class="block text-label-md">Sampai dengan (hari terakhir sanksi) *<input type="date" name="tanggal_selesai" required class="<?= $input ?>"></label>
+    <label class="block text-label-md">Dokumen pendukung (opsional)
+      <input type="file" name="dokumen" accept=".pdf,.jpg,.jpeg,.png" class="w-full mt-1 text-body-sm file:mr-3 file:h-10 file:px-4 file:rounded-lg file:border-0 file:bg-surface-container-high file:text-primary file:font-semibold">
+      <span class="block text-label-sm text-on-surface-variant mt-1">Mis. SK/surat sanksi. PDF, JPG, atau PNG, maks. 2 MB. Pengunjung dapat melihatnya di popup pemberitahuan sanksi.</span>
+    </label>
     <button class="w-full h-11 rounded-lg bg-primary text-white font-bold">Simpan Sanksi</button>
   </form>
 
@@ -239,14 +259,15 @@ $pilihan_lama = function () {
             <span>
               <span class="font-semibold text-primary"><?= e($nama) ?></span>
               <span class="text-body-sm text-on-surface-variant"> • <?= e($s['kategori']) ?> • Blok <?= e($s['blok'] ?: '-') ?></span>
-              <span class="block text-body-sm text-on-surface-variant"><?= e($s['alasan']) ?></span>
+              <span class="block text-body-sm text-on-surface-variant"><?= e($s['alasan']) ?>
+                <?php if (($s['dokumen_file'] ?? '') !== ''): ?><span class="ml-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-surface-container-high text-primary text-label-sm"><span class="material-symbols-outlined text-[14px]">description</span>Ada dokumen</span><?php endif; ?></span>
             </span>
             <span class="hidden md:block text-body-sm"><?= e(tanggal_indo($s['tanggal_mulai'])) ?><br>s.d. <?= e(tanggal_indo($s['tanggal_selesai'])) ?></span>
             <span class="px-2.5 py-1 rounded-full text-label-sm text-center <?= $status[1] ?>"><?= $status[0] ?></span>
             <span class="hidden md:block material-symbols-outlined text-on-surface-variant group-open:rotate-180 transition-transform">expand_more</span>
           </summary>
           <div class="px-4 pb-4 bg-surface-bright">
-            <form method="post" class="form-sanksi grid sm:grid-cols-2 lg:grid-cols-4 gap-2 items-end">
+            <form method="post" enctype="multipart/form-data" class="form-sanksi grid sm:grid-cols-2 lg:grid-cols-4 gap-2 items-end">
               <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
               <input type="hidden" name="aksi" value="ubah">
               <input type="hidden" name="id" value="<?= (int)$s['id'] ?>">
@@ -254,6 +275,14 @@ $pilihan_lama = function () {
               <label class="text-label-md">Mulai<input type="date" name="tanggal_mulai" value="<?= e($s['tanggal_mulai']) ?>" required class="<?= $input ?>"></label>
               <label class="text-label-md">Ubah lama<select class="pilih-lama <?= $input ?>"><?= $pilihan_lama() ?></select></label>
               <label class="text-label-md">Sampai dengan<input type="date" name="tanggal_selesai" value="<?= e($s['tanggal_selesai']) ?>" required class="<?= $input ?>"></label>
+              <div class="text-label-md sm:col-span-2 lg:col-span-3">
+                <?php if (($s['dokumen_file'] ?? '') !== ''): ?>
+                  <span class="block">Dokumen saat ini: <a href="../dokumen-sanksi.php?id=<?= (int)$s['id'] ?>" target="_blank" class="text-primary underline">lihat dokumen</a>
+                    <label class="ml-2 inline-flex items-center gap-1 text-on-surface-variant"><input type="checkbox" name="hapus_dokumen" value="1" class="w-4 h-4 accent-[#00102d]">hapus dokumen</label></span>
+                <?php endif; ?>
+                <label class="block"><?= ($s['dokumen_file'] ?? '') !== '' ? 'Ganti dokumen' : 'Tambah dokumen pendukung' ?>
+                  <input type="file" name="dokumen" accept=".pdf,.jpg,.jpeg,.png" class="w-full mt-1 text-body-sm file:mr-3 file:h-9 file:px-3 file:rounded-lg file:border-0 file:bg-surface-container-high file:text-primary file:font-semibold"></label>
+              </div>
               <button class="h-10 px-4 rounded-lg bg-primary text-white font-bold">Simpan Perubahan</button>
             </form>
             <form method="post" class="mt-2" onsubmit="return confirm('Cabut sanksi WBP ini? WBP akan dapat dikunjungi kembali.')">

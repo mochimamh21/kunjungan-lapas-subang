@@ -189,6 +189,9 @@ function pastikan_tabel_sanksi($conn) {
         FOREIGN KEY (wbp_id) REFERENCES wbp(id) ON DELETE CASCADE,
         INDEX idx_wbp_periode (wbp_id, tanggal_mulai, tanggal_selesai)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    if ($conn->query("SHOW COLUMNS FROM sanksi_wbp LIKE 'dokumen_file'")->num_rows === 0) {
+        $conn->query("ALTER TABLE sanksi_wbp ADD dokumen_file VARCHAR(64) NOT NULL DEFAULT '' AFTER dicatat_oleh");
+    }
 }
 
 // Sanksi WBP (larangan dikunjungi) yang beririsan dengan rentang tanggal.
@@ -456,6 +459,7 @@ const AKSES_PERAN = [
     'pindah_blok' => ['Super Admin', 'Admin'],
     'antrian' => PERAN,
     'sanksi' => ['Super Admin', 'Admin'],
+    'blokir' => ['Super Admin', 'Admin'],
     'tutup_jadwal' => ['Super Admin', 'Admin'],
     'hari_layanan' => ['Super Admin'],
     'logo' => ['Super Admin'],
@@ -469,6 +473,7 @@ const FITUR_AKSES = [
     'wbp' => 'Data WBP',
     'pindah_blok' => 'Pindah Blok',
     'sanksi' => 'Sanksi WBP',
+    'blokir' => 'Blokir Pengunjung',
     'tutup_jadwal' => 'Pengaturan Jadwal (tutup jadwal)',
     'hari_layanan' => 'Ubah hari layanan rutin',
     'logo' => 'Pengaturan Situs (logo, kontak, footer)',
@@ -814,4 +819,108 @@ function peringatan_kunjungan($conn, $wbp_id, $nama_wbp, $status, $alasan_status
         $hasil[] = pesan_sanksi($nama_wbp, $s);
     }
     return $hasil;
+}
+
+// ---------- Berkas upload & dokumen pendukung ----------
+
+function hapus_berkas_upload($nama) {
+    if (preg_match('/^[a-f0-9]{32}\.(jpg|png|pdf)$/', (string)$nama) && is_file(UPLOAD_DIR . $nama)) {
+        @unlink(UPLOAD_DIR . $nama);
+    }
+}
+
+// Menerima 2026-11-30, 30/11/2026, atau 30-11-2026; null jika tidak valid.
+function tanggal_csv($teks) {
+    $teks = trim((string)$teks);
+    if (preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})$/', $teks, $m)) [$t, $b, $h] = [$m[1], $m[2], $m[3]];
+    elseif (preg_match('/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/', $teks, $m)) [$h, $b, $t] = [$m[1], $m[2], $m[3]];
+    else return null;
+    return checkdate((int)$b, (int)$h, (int)$t) ? sprintf('%04d-%02d-%02d', $t, $b, $h) : null;
+}
+
+// ---------- Blokir pengunjung (berdasarkan nomor identitas / NIK) ----------
+
+function normalisasi_nomor_identitas($teks) {
+    return strtoupper(preg_replace('/\s+/', '', (string)$teks));
+}
+
+function samarkan_nomor($nomor) {
+    return str_repeat('*', max(0, strlen($nomor) - 4)) . substr($nomor, -4);
+}
+
+// Membuat tabel bila belum ada. Jangan dipanggil di dalam transaksi (CREATE TABLE memicu commit).
+function pastikan_tabel_blokir($conn) {
+    static $sudah = false;
+    if ($sudah) return;
+    $conn->query("CREATE TABLE IF NOT EXISTS blokir_pengunjung (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        nomor_identitas VARCHAR(30) NOT NULL,
+        nama VARCHAR(100) NOT NULL DEFAULT '',
+        alasan VARCHAR(255) NOT NULL,
+        tanggal_mulai DATE NOT NULL,
+        tanggal_selesai DATE NULL,
+        dicatat_oleh VARCHAR(100) NOT NULL DEFAULT '',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_nomor (nomor_identitas)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $conn->query("CREATE TABLE IF NOT EXISTS lookup_blokir_log (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        ip VARCHAR(45) NOT NULL,
+        waktu TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_ip_waktu (ip, waktu)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $sudah = true;
+}
+
+// Blokir yang beririsan dengan rentang tanggal (tanggal_selesai NULL = tanpa batas waktu).
+function blokir_pengunjung($conn, array $nomor, $awal, $akhir) {
+    $nomor = array_values(array_unique(array_filter(array_map('normalisasi_nomor_identitas', $nomor))));
+    if (!$nomor) return [];
+    pastikan_tabel_blokir($conn);
+    $in = implode(',', array_fill(0, count($nomor), '?'));
+    $stmt = $conn->prepare("SELECT * FROM blokir_pengunjung WHERE nomor_identitas IN ($in) AND tanggal_mulai <= ? AND (tanggal_selesai IS NULL OR tanggal_selesai >= ?) ORDER BY tanggal_mulai");
+    $param = array_merge($nomor, [$akhir, $awal]);
+    $stmt->bind_param(str_repeat('s', count($param)), ...$param);
+    $stmt->execute();
+    return $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+}
+
+function pesan_blokir(array $b) {
+    $periode = $b['tanggal_selesai'] === null
+        ? 'sejak ' . tanggal_indo($b['tanggal_mulai']) . ' tanpa batas waktu'
+        : 'dari ' . tanggal_indo($b['tanggal_mulai']) . ' sampai ' . tanggal_indo($b['tanggal_selesai']);
+    return 'Nomor identitas ' . samarkan_nomor($b['nomor_identitas']) . ' sedang diblokir ' . $periode . ' dikarenakan ' . $b['alasan'] . '.';
+}
+
+function saran_blokir(array $b) {
+    return $b['tanggal_selesai'] === null
+        ? 'Pendaftaran tidak dapat dilakukan.'
+        : 'Pendaftaran baru dapat dilakukan untuk tanggal setelah ' . tanggal_indo($b['tanggal_selesai']) . '.';
+}
+
+// $peta: [nomor identitas => label orang]. Hasil: daftar peringatan untuk petugas.
+function peringatan_blokir($conn, array $peta, $tanggal) {
+    $label = [];
+    foreach ($peta as $nomor => $nama) {
+        $label[normalisasi_nomor_identitas($nomor)] = $nama;
+    }
+    $hasil = [];
+    foreach (blokir_pengunjung($conn, array_keys($label), $tanggal, $tanggal) as $b) {
+        $hasil[] = 'PENGUNJUNG DIBLOKIR: ' . $label[$b['nomor_identitas']] . '. ' . pesan_blokir($b);
+    }
+    return $hasil;
+}
+
+function lookup_blokir_dibatasi($conn) {
+    $stmt = $conn->prepare('SELECT COUNT(*) FROM lookup_blokir_log WHERE ip = ? AND waktu > (NOW() - INTERVAL 10 MINUTE)');
+    $stmt->bind_param('s', $_SERVER['REMOTE_ADDR']);
+    $stmt->execute();
+    return (int)$stmt->get_result()->fetch_row()[0] >= 40;
+}
+
+function catat_lookup_blokir($conn) {
+    $stmt = $conn->prepare('INSERT INTO lookup_blokir_log (ip) VALUES (?)');
+    $stmt->bind_param('s', $_SERVER['REMOTE_ADDR']);
+    $stmt->execute();
+    $conn->query('DELETE FROM lookup_blokir_log WHERE waktu < (NOW() - INTERVAL 1 DAY)');
 }

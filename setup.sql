@@ -82,6 +82,7 @@ CREATE TABLE IF NOT EXISTS sanksi_wbp (
     tanggal_mulai DATE NOT NULL,
     tanggal_selesai DATE NOT NULL,
     dicatat_oleh VARCHAR(100) NOT NULL DEFAULT '',
+    dokumen_file VARCHAR(64) NOT NULL DEFAULT '', -- dokumen pendukung (SK) yang dapat dilihat pengunjung
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (wbp_id) REFERENCES wbp(id) ON DELETE CASCADE,
     INDEX idx_wbp_periode (wbp_id, tanggal_mulai, tanggal_selesai)
@@ -121,6 +122,27 @@ CREATE TABLE IF NOT EXISTS riwayat_blok (
 
 -- Pembatas percobaan kode salah di halaman check-in kiosk.
 CREATE TABLE IF NOT EXISTS checkin_gagal (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    ip VARCHAR(45) NOT NULL,
+    waktu TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_ip_waktu (ip, waktu)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Pengunjung yang diblokir berdasarkan nomor identitas/NIK (menu Blokir Pengunjung).
+-- tanggal_selesai NULL = tanpa batas waktu.
+CREATE TABLE IF NOT EXISTS blokir_pengunjung (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    nomor_identitas VARCHAR(30) NOT NULL,
+    nama VARCHAR(100) NOT NULL DEFAULT '',
+    alasan VARCHAR(255) NOT NULL,
+    tanggal_mulai DATE NOT NULL,
+    tanggal_selesai DATE NULL,
+    dicatat_oleh VARCHAR(100) NOT NULL DEFAULT '',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_nomor (nomor_identitas)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS lookup_blokir_log (
     id INT AUTO_INCREMENT PRIMARY KEY,
     ip VARCHAR(45) NOT NULL,
     waktu TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
