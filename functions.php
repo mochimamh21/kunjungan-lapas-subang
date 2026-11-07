@@ -93,8 +93,61 @@ function pengaturan_hari($conn) {
     return $cache;
 }
 
+// Struktur database dicek/diperbarui SEKALI per versi ini (penanda di sesi dan di tabel pengaturan), bukan di setiap
+// permintaan. NAIKKAN nilainya setiap menambah tabel/kolom baru agar migrasi dijalankan ulang satu kali.
+const SKEMA_VERSI = '2.5';
+
+function skema_terbaru($conn, $setel = null) {
+    static $ok = null;
+    if ($setel !== null) return $ok = $setel;
+    if ($ok !== null) return $ok;
+    if (($_SESSION['skema_versi'] ?? '') === SKEMA_VERSI) return $ok = true;
+    $ok = false;
+    try {
+        if (($conn->query("SELECT nilai FROM pengaturan WHERE kunci = 'skema_versi'")->fetch_row()[0] ?? '') === SKEMA_VERSI) {
+            $_SESSION['skema_versi'] = SKEMA_VERSI;
+            $ok = true;
+        }
+    } catch (mysqli_sql_exception $e) {
+        // Tabel pengaturan belum ada: migrasi perlu dijalankan.
+    }
+    return $ok;
+}
+
+// Dipanggil dari config.php hanya bila penanda versi belum cocok. Tidak boleh dipanggil di dalam transaksi.
+function migrasi_skema($conn) {
+    $kunci = (int)$conn->query("SELECT GET_LOCK('lapas_migrasi', 5)")->fetch_row()[0] === 1;
+    try {
+        $tersimpan = '';
+        try {
+            $tersimpan = $conn->query("SELECT nilai FROM pengaturan WHERE kunci = 'skema_versi'")->fetch_row()[0] ?? '';
+        } catch (mysqli_sql_exception $e) {
+            // Tabel pengaturan belum ada.
+        }
+        if ($tersimpan !== SKEMA_VERSI) {
+            pastikan_tabel_pengaturan($conn);
+            pastikan_kolom_petugas($conn);
+            pastikan_kolom_pendaftaran($conn);
+            pastikan_tabel_sanksi($conn);
+            pastikan_tabel_blokir($conn);
+            pastikan_tabel_riwayat_blok($conn);
+            $versi = SKEMA_VERSI;
+            $stmt = $conn->prepare("REPLACE INTO pengaturan (kunci, nilai) VALUES ('skema_versi', ?)");
+            $stmt->bind_param('s', $versi);
+            $stmt->execute();
+        }
+        $_SESSION['skema_versi'] = SKEMA_VERSI;
+        skema_terbaru($conn, true);
+    } catch (Throwable $e) {
+        log_error('Migrasi skema gagal: ' . $e->getMessage());
+    } finally {
+        if ($kunci) $conn->query("SELECT RELEASE_LOCK('lapas_migrasi')");
+    }
+}
+
 // Jangan dipanggil di dalam transaksi (CREATE/ALTER TABLE memicu commit).
 function pastikan_tabel_pengaturan($conn) {
+    if (skema_terbaru($conn)) return;
     static $sudah = false;
     if ($sudah) return;
     $conn->query("CREATE TABLE IF NOT EXISTS pengaturan (
@@ -187,6 +240,7 @@ function kategori_kunjungan_pada($conn, $iso_weekday) {
 }
 
 function pastikan_tabel_sanksi($conn) {
+    if (skema_terbaru($conn)) return;
     $conn->query("CREATE TABLE IF NOT EXISTS sanksi_wbp (
         id INT AUTO_INCREMENT PRIMARY KEY,
         wbp_id INT NOT NULL,
@@ -491,6 +545,7 @@ const FITUR_AKSES = [
 
 // Database lama belum punya kolom peran/aktif/fitur: tambahkan, dan jadikan akun yang sudah ada Super Admin.
 function pastikan_kolom_petugas($conn) {
+    if (skema_terbaru($conn)) return;
     if ($conn->query("SHOW COLUMNS FROM petugas LIKE 'peran'")->num_rows === 0) {
         $conn->query("ALTER TABLE petugas
             ADD peran ENUM('Super Admin', 'Admin', 'Petugas Loket') NOT NULL DEFAULT 'Petugas Loket',
@@ -584,6 +639,7 @@ function boleh_lihat_bukti($kode) {
 // ---------- Riwayat pindah blok & masa penyesuaian Mapenaling ----------
 
 function pastikan_tabel_riwayat_blok($conn) {
+    if (skema_terbaru($conn)) return;
     $conn->query("CREATE TABLE IF NOT EXISTS riwayat_blok (
         id INT AUTO_INCREMENT PRIMARY KEY,
         wbp_id INT NOT NULL,
@@ -657,6 +713,7 @@ function pindah_blok($conn, array $ids, $blok_baru, $tanggal, $petugas, $catatan
 // Kolom check-in dan foto_file ditambahkan ke tabel pendaftaran pada database yang sudah berjalan.
 // Jangan dipanggil di dalam transaksi (ALTER TABLE memicu commit).
 function pastikan_kolom_pendaftaran($conn) {
+    if (skema_terbaru($conn)) return;
     static $sudah = false;
     if ($sudah) return;
     if ($conn->query("SHOW COLUMNS FROM pendaftaran LIKE 'foto_file'")->num_rows === 0) {
@@ -840,6 +897,7 @@ function samarkan_nomor($nomor) {
 
 // Membuat tabel bila belum ada. Jangan dipanggil di dalam transaksi (CREATE TABLE memicu commit).
 function pastikan_tabel_blokir($conn) {
+    if (skema_terbaru($conn)) return;
     static $sudah = false;
     if ($sudah) return;
     $conn->query("CREATE TABLE IF NOT EXISTS blokir_pengunjung (
@@ -1036,4 +1094,39 @@ function fonnte_kirim($token, $nomor, $pesan) {
     }
     $alasan = is_array($json) ? (string)($json['reason'] ?? $json['detail'] ?? '') : '';
     return ['ok' => false, 'keterangan' => 'Fonnte menolak permintaan (HTTP ' . $kode_http . ')' . ($alasan !== '' ? ': ' . $alasan : '.')];
+}
+
+// Sesi kiosk hanya mengenali kode yang sedang di-check-in; bukti pendaftaran tetap butuh akses biasa.
+function boleh_lihat_bukti_checkin($kode) {
+    return boleh_lihat_bukti($kode) || loket_aktif(false) || (($_SESSION['checkin_kode'] ?? '') === $kode);
+}
+
+// Membaca CSV unggahan menjadi [nomor baris => [kolom => nilai]]; berhenti dengan pesan jika berkas/header salah.
+function baca_csv_unggahan(array $wajib, $kembali) {
+    $file = $_FILES['csv']['tmp_name'] ?? '';
+    if (!$file || !is_uploaded_file($file)) {
+        flash('Pilih file CSV terlebih dahulu.', 'gagal');
+        redirect($kembali);
+    }
+    $isi = preg_replace('/^\xEF\xBB\xBF/', '', file_get_contents($file));
+    if (!mb_check_encoding($isi, 'UTF-8')) {
+        $isi = mb_convert_encoding($isi, 'UTF-8', 'Windows-1252');
+    }
+    $baris = preg_split('/\r\n|\r|\n/', $isi);
+    $pemisah = substr_count($baris[0] ?? '', ';') > substr_count($baris[0] ?? '', ',') ? ';' : ',';
+    $header = array_map(fn($h) => strtolower(trim($h)), str_getcsv(array_shift($baris), $pemisah));
+    $hilang = array_diff($wajib, $header);
+    if ($hilang) {
+        flash('Header CSV harus memuat kolom: ' . implode(', ', $wajib) . '. Kolom hilang: ' . implode(', ', $hilang), 'gagal');
+        redirect($kembali);
+    }
+    $data = [];
+    foreach ($baris as $i => $teks) {
+        if (trim($teks) === '') continue;
+        $kolom = str_getcsv($teks, $pemisah);
+        foreach ($header as $k => $nama) {
+            $data[$i + 2][$nama] = $kolom[$k] ?? '';
+        }
+    }
+    return $data;
 }

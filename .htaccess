@@ -1,7 +1,7 @@
 Options -Indexes
 DirectoryIndex index.php
 
-RedirectMatch 404 ^/(\.git|logs|includes|docs|stitch_lapas_subang_visit_system)(/|$)
+RedirectMatch 404 ^/(\.git|logs|includes|docs|tools|stitch_lapas_subang_visit_system)(/|$)
 
 <FilesMatch "\.(sql|log|md|csv)$|^config\.db(\.example)?\.php$|^functions\.php$">
     <IfModule mod_authz_core.c>
@@ -12,3 +12,20 @@ RedirectMatch 404 ^/(\.git|logs|includes|docs|stitch_lapas_subang_visit_system)(
         Deny from all
     </IfModule>
 </FilesMatch>
+
+# Kompresi teks (halaman, CSS, JS, JSON) agar unduhan jauh lebih kecil.
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/css text/javascript application/javascript application/json image/svg+xml
+</IfModule>
+
+# Gambar dan berkas statis disimpan di browser. JS/CSS buatan sendiri memakai ?v=waktu-ubah, jadi aman saat diperbarui.
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType image/png "access plus 1 month"
+    ExpiresByType image/jpeg "access plus 1 month"
+    ExpiresByType image/webp "access plus 1 month"
+    ExpiresByType image/svg+xml "access plus 1 month"
+    ExpiresByType text/css "access plus 1 week"
+    ExpiresByType application/javascript "access plus 1 week"
+    ExpiresByType text/javascript "access plus 1 week"
+</IfModule>

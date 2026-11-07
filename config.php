@@ -41,3 +41,7 @@ try {
     http_response_code(503);
     exit('Layanan sedang tidak tersedia. Silakan coba beberapa saat lagi.');
 }
+
+if (!skema_terbaru($conn)) {
+    migrasi_skema($conn);
+}
