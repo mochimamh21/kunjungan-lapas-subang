@@ -8,6 +8,7 @@ $menu = [
     'jadwal' => ['Pengaturan Jadwal', 'jadwal.php', 'calendar_month', 'tutup_jadwal'],
     'larangan' => ['Sanksi WBP', 'larangan.php', 'gavel', 'sanksi'],
     'blokir' => ['Blokir Pengunjung', 'blokir.php', 'person_off', 'blokir'],
+    'fonnte' => ['WhatsApp (Fonnte)', 'fonnte.php', 'chat', 'fonnte'],
     'pengaturan' => ['Pengaturan Situs', 'pengaturan.php', 'tune', 'logo'],
     'user' => ['Kelola User', 'user.php', 'manage_accounts', 'user'],
 ];

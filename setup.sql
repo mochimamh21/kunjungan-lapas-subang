@@ -70,7 +70,7 @@ CREATE TABLE IF NOT EXISTS pengikut (
 -- Diisi dari menu Jadwal di panel petugas; kosong = jadwal bawaan.
 CREATE TABLE IF NOT EXISTS pengaturan (
     kunci VARCHAR(50) PRIMARY KEY,
-    nilai VARCHAR(255) NOT NULL,
+    nilai TEXT NOT NULL,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

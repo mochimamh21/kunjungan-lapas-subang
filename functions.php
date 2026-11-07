@@ -93,12 +93,21 @@ function pengaturan_hari($conn) {
     return $cache;
 }
 
+// Jangan dipanggil di dalam transaksi (CREATE/ALTER TABLE memicu commit).
 function pastikan_tabel_pengaturan($conn) {
+    static $sudah = false;
+    if ($sudah) return;
     $conn->query("CREATE TABLE IF NOT EXISTS pengaturan (
         kunci VARCHAR(50) PRIMARY KEY,
-        nilai VARCHAR(255) NOT NULL,
+        nilai TEXT NOT NULL,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // Database lama memakai VARCHAR(255): terlalu pendek untuk isi pesan WhatsApp.
+    $tipe = $conn->query("SHOW COLUMNS FROM pengaturan LIKE 'nilai'")->fetch_assoc()['Type'] ?? '';
+    if (stripos($tipe, 'varchar') === 0) {
+        $conn->query('ALTER TABLE pengaturan MODIFY nilai TEXT NOT NULL');
+    }
+    $sudah = true;
 }
 
 // Teks situs yang bisa diubah Super Admin di menu Pengaturan Situs. Nilai di sini dipakai sampai diubah.
@@ -464,6 +473,7 @@ const AKSES_PERAN = [
     'hari_layanan' => ['Super Admin'],
     'logo' => ['Super Admin'],
     'user' => ['Super Admin'],
+    'fonnte' => ['Super Admin'],
 ];
 
 // Fitur yang dapat dicentang per user (Dashboard selalu ada; Kelola User khusus Super Admin).
@@ -903,4 +913,127 @@ function catat_lookup_blokir($conn) {
     $stmt->bind_param('s', $_SERVER['REMOTE_ADDR']);
     $stmt->execute();
     $conn->query('DELETE FROM lookup_blokir_log WHERE waktu < (NOW() - INTERVAL 1 DAY)');
+}
+
+// ---------- WhatsApp via Fonnte (pengaturan; pengiriman otomatis belum disambungkan ke alur pendaftaran) ----------
+
+const PLACEHOLDER_WA = [
+    '{nama}' => 'Nama pengunjung utama',
+    '{kode}' => 'Kode booking',
+    '{tanggal}' => 'Tanggal kunjungan',
+    '{sesi}' => 'Sesi dan jam kunjungan',
+    '{wbp}' => 'Nama WBP yang dikunjungi',
+    '{nomor_antrian}' => 'Nomor antrian (setelah check-in)',
+    '{alasan}' => 'Alasan (penolakan / penutupan / sanksi)',
+    '{tautan_cek}' => 'Tautan Cek & Cetak Bukti',
+];
+
+const PESAN_WA = [
+    'pendaftaran' => ['Pendaftaran berhasil', "Halo {nama}, pendaftaran kunjungan Anda ke Lapas Kelas IIA Subang berhasil.\n\nKode booking: {kode}\nWBP: {wbp}\nTanggal: {tanggal}\nSesi: {sesi}\n\nHadir 15 menit sebelum sesi dan bawa kartu identitas asli seluruh rombongan. Bukti dapat dicetak ulang di {tautan_cek}.\n\nLayanan ini gratis. Laporkan setiap pungutan kepada petugas."],
+    'pengingat' => ['Pengingat H-1', "Halo {nama}, mengingatkan kunjungan Anda ke Lapas Kelas IIA Subang besok.\n\nKode booking: {kode}\nTanggal: {tanggal}\nSesi: {sesi}\n\nMohon hadir 15 menit sebelum sesi dan membawa kartu identitas asli."],
+    'jadwal_ditutup' => ['Jadwal ditutup / dibatalkan', "Halo {nama}, mohon maaf, kunjungan Anda dengan kode {kode} pada {tanggal} ({sesi}) tidak dapat dilaksanakan dikarenakan {alasan}.\n\nSilakan mendaftar kembali untuk jadwal lain di {tautan_cek}."],
+    'sanksi_wbp' => ['WBP tidak dapat dikunjungi (sanksi)', "Halo {nama}, kunjungan Anda dengan kode {kode} pada {tanggal} tidak dapat dilaksanakan. A.n {wbp} sedang menjalani sanksi dikarenakan {alasan}.\n\nSilakan mendaftar kembali setelah masa sanksi berakhir."],
+    'checkin_disetujui' => ['Check-in disetujui', "Halo {nama}, check-in Anda disetujui.\n\nNomor antrian: {nomor_antrian}\nSesi: {sesi}\n\nMohon menunggu hingga nomor Anda dipanggil petugas."],
+    'checkin_ditolak' => ['Check-in ditolak', "Halo {nama}, check-in Anda dengan kode {kode} belum dapat diproses dikarenakan {alasan}.\n\nSilakan menghubungi petugas loket untuk bantuan."],
+];
+
+// Isi pesan yang sedang dipakai: hasil suntingan Super Admin, atau teks bawaan bila belum diubah/dikosongkan.
+function pesan_wa($kunci) {
+    global $conn;
+    static $cache = null;
+    if ($cache === null) {
+        $cache = [];
+        try {
+            foreach ($conn->query("SELECT kunci, nilai FROM pengaturan WHERE kunci LIKE 'wa:%'") as $row) {
+                $cache[substr($row['kunci'], 3)] = $row['nilai'];
+            }
+        } catch (mysqli_sql_exception $e) {
+            // Tabel pengaturan belum dibuat: pakai teks bawaan.
+        }
+    }
+    return trim($cache[$kunci] ?? '') !== '' ? $cache[$kunci] : PESAN_WA[$kunci][1];
+}
+
+function simpan_pesan_wa($conn, $kunci, $teks) {
+    pastikan_tabel_pengaturan($conn);
+    $k = 'wa:' . $kunci;
+    $stmt = $conn->prepare('REPLACE INTO pengaturan (kunci, nilai) VALUES (?, ?)');
+    $stmt->bind_param('ss', $k, $teks);
+    $stmt->execute();
+}
+
+function reset_pesan_wa($conn, $kunci) {
+    pastikan_tabel_pengaturan($conn);
+    $k = 'wa:' . $kunci;
+    $stmt = $conn->prepare('DELETE FROM pengaturan WHERE kunci = ?');
+    $stmt->bind_param('s', $k);
+    $stmt->execute();
+}
+
+function isi_pesan_wa($teks, array $data) {
+    return strtr($teks, $data);
+}
+
+function contoh_data_wa() {
+    $skema = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+    return [
+        '{nama}' => 'Dewi Lestari',
+        '{kode}' => 'LAP-20261107-00001',
+        '{tanggal}' => 'Sabtu, 7 November 2026',
+        '{sesi}' => 'Sesi 1 (08.00 - 08.45 WIB)',
+        '{wbp}' => 'Ahmad Fauzi bin Dedi',
+        '{nomor_antrian}' => '5',
+        '{alasan}' => 'contoh alasan',
+        '{tautan_cek}' => $skema . '://' . ($_SERVER['HTTP_HOST'] ?? 'situs-anda') . '/cek.php',
+    ];
+}
+
+function fonnte_token($conn) {
+    pastikan_tabel_pengaturan($conn);
+    return (string)($conn->query("SELECT nilai FROM pengaturan WHERE kunci = 'fonnte_token'")->fetch_row()[0] ?? '');
+}
+
+function simpan_fonnte_token($conn, $token) {
+    pastikan_tabel_pengaturan($conn);
+    $stmt = $conn->prepare("REPLACE INTO pengaturan (kunci, nilai) VALUES ('fonnte_token', ?)");
+    $stmt->bind_param('s', $token);
+    $stmt->execute();
+}
+
+function hapus_fonnte_token($conn) {
+    pastikan_tabel_pengaturan($conn);
+    $conn->query("DELETE FROM pengaturan WHERE kunci = 'fonnte_token'");
+}
+
+function samarkan_token($token) {
+    return str_repeat('•', min(12, max(0, strlen($token) - 4))) . substr($token, -4);
+}
+
+// Mengirim satu pesan lewat Fonnte. Hasil: ['ok' => bool, 'keterangan' => string].
+function fonnte_kirim($token, $nomor, $pesan) {
+    if (!function_exists('curl_init')) {
+        return ['ok' => false, 'keterangan' => 'Ekstensi cURL tidak tersedia di server ini.'];
+    }
+    $ch = curl_init('https://api.fonnte.com/send');
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => ['target' => $nomor, 'message' => $pesan, 'countryCode' => '62'],
+        CURLOPT_HTTPHEADER => ['Authorization: ' . $token],
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 8,
+        CURLOPT_TIMEOUT => 20,
+    ]);
+    $respons = curl_exec($ch);
+    $galat = curl_error($ch);
+    $kode_http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if ($respons === false) {
+        return ['ok' => false, 'keterangan' => 'Tidak dapat menghubungi Fonnte: ' . $galat];
+    }
+    $json = json_decode($respons, true);
+    if (is_array($json) && ($json['status'] ?? false) === true) {
+        return ['ok' => true, 'keterangan' => 'Fonnte menerima pesan.'];
+    }
+    $alasan = is_array($json) ? (string)($json['reason'] ?? $json['detail'] ?? '') : '';
+    return ['ok' => false, 'keterangan' => 'Fonnte menolak permintaan (HTTP ' . $kode_http . ')' . ($alasan !== '' ? ': ' . $alasan : '.')];
 }
