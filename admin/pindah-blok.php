@@ -54,7 +54,7 @@ require __DIR__ . '/../includes/admin-header.php';
 $input = 'h-10 px-3 rounded-lg border border-outline-variant bg-white w-full mt-1';
 ?>
 <datalist id="daftar-blok"><?php foreach ($daftar_blok as $b): ?><option value="<?= e($b) ?>"><?php endforeach; ?></datalist>
-<div class="grid lg:grid-cols-[420px_1fr] gap-4 items-start">
+<div class="grid grid-cols-1 lg:grid-cols-[420px_minmax(0,1fr)] gap-4 items-start">
   <form method="post" id="form-pindah" class="bg-white rounded-2xl border border-surface-container-high p-5 space-y-3">
     <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
     <h2 class="text-title-lg font-bold text-primary flex items-center gap-2"><span class="material-symbols-outlined">swap_horiz</span>Pindahkan WBP</h2>
@@ -92,14 +92,14 @@ $input = 'h-10 px-3 rounded-lg border border-outline-variant bg-white w-full mt-
     <?php if (!$riwayat): ?><p class="p-6 text-center text-on-surface-variant">Belum ada riwayat pindah blok.</p><?php endif; ?>
     <div class="divide-y divide-surface-container">
       <?php foreach ($riwayat as $r): ?>
-        <div class="px-4 py-3 grid grid-cols-[1fr_auto] gap-3">
-          <span>
+        <div class="px-4 py-3 grid grid-cols-[minmax(0,1fr)_auto] gap-3">
+          <span class="min-w-0 break-words">
             <span class="font-semibold text-primary"><?= e(trim($r['nama_wbp'] . ' ' . $r['bin_binti'])) ?></span>
             <span class="block text-body-sm"><?= $r['blok_lama'] === '' ? '<span class="text-on-surface-variant">WBP baru</span>' : e($r['blok_lama']) ?> <span class="material-symbols-outlined text-[14px] align-middle">arrow_forward</span> <strong><?= e($r['blok_baru'] ?: '-') ?></strong>
               <?php if (blok_adaptasi($r['blok_baru'])): ?><span class="ml-1 px-2 py-0.5 rounded-md bg-[#FFFBEB] text-[#92400E] text-label-sm">Masa penyesuaian</span><?php endif; ?></span>
-            <?php if ($r['catatan']): ?><span class="block text-body-sm text-on-surface-variant"><?= e($r['catatan']) ?></span><?php endif; ?>
+            <?php if ($r['catatan']): ?><span class="block text-body-sm text-on-surface-variant break-words"><?= e($r['catatan']) ?></span><?php endif; ?>
           </span>
-          <span class="text-right text-body-sm text-on-surface-variant"><?= e(tanggal_indo($r['tanggal'])) ?><br><span class="text-label-sm"><?= e($r['dicatat_oleh']) ?></span></span>
+          <span class="max-w-[9rem] break-words text-right text-body-sm text-on-surface-variant"><?= e(tanggal_indo($r['tanggal'])) ?><br><span class="text-label-sm"><?= e($r['dicatat_oleh']) ?></span></span>
         </div>
       <?php endforeach; ?>
     </div>

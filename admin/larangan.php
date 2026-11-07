@@ -198,7 +198,7 @@ $pilihan_lama = function () {
     return $html;
 };
 ?>
-<div class="grid lg:grid-cols-[400px_1fr] gap-4 items-start">
+<div class="grid grid-cols-1 lg:grid-cols-[400px_minmax(0,1fr)] gap-4 items-start">
   <div class="space-y-4">
   <form method="post" enctype="multipart/form-data" class="form-sanksi bg-white rounded-2xl border border-surface-container-high p-5 space-y-3">
     <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
@@ -255,8 +255,8 @@ $pilihan_lama = function () {
           $nama = trim($s['nama_wbp'] . ' ' . $s['bin_binti']);
       ?>
         <details class="group">
-          <summary class="cursor-pointer list-none px-4 py-3 grid grid-cols-[1fr_auto] md:grid-cols-[1fr_230px_90px_24px] gap-3 items-center hover:bg-surface-bright">
-            <span>
+          <summary class="cursor-pointer list-none px-4 py-3 grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_230px_90px_24px] gap-3 items-center hover:bg-surface-bright">
+            <span class="min-w-0 break-words">
               <span class="font-semibold text-primary"><?= e($nama) ?></span>
               <span class="text-body-sm text-on-surface-variant"> • <?= e($s['kategori']) ?> • Blok <?= e($s['blok'] ?: '-') ?></span>
               <span class="block text-body-sm text-on-surface-variant"><?= e($s['alasan']) ?>
@@ -267,7 +267,7 @@ $pilihan_lama = function () {
             <span class="hidden md:block material-symbols-outlined text-on-surface-variant group-open:rotate-180 transition-transform">expand_more</span>
           </summary>
           <div class="px-4 pb-4 bg-surface-bright">
-            <form method="post" enctype="multipart/form-data" class="form-sanksi grid sm:grid-cols-2 lg:grid-cols-4 gap-2 items-end">
+            <form method="post" enctype="multipart/form-data" class="form-sanksi grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 items-end">
               <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
               <input type="hidden" name="aksi" value="ubah">
               <input type="hidden" name="id" value="<?= (int)$s['id'] ?>">

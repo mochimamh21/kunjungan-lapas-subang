@@ -113,7 +113,7 @@ foreach (['Admin', 'Petugas Loket'] as $p) {
 }
 $kotak_fitur = function (array $terpilih, $peran_sa) {
     $html = '<div class="kotak-fitur' . ($peran_sa ? ' hidden' : '') . '"><span class="block text-label-md text-primary">Fitur yang boleh diakses</span>'
-        . '<p class="text-body-sm text-on-surface-variant mb-2">Dashboard selalu tersedia. Centang menu lain yang boleh dibuka user ini.</p><div class="grid sm:grid-cols-2 gap-1.5">';
+        . '<p class="text-body-sm text-on-surface-variant mb-2">Dashboard selalu tersedia. Centang menu lain yang boleh dibuka user ini.</p><div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">';
     foreach (FITUR_AKSES as $kunci => $label) {
         $html .= '<label class="flex items-start gap-2 text-body-sm"><input type="checkbox" name="fitur[]" value="' . e($kunci) . '" class="mt-0.5 w-4 h-4 accent-[#00102d]"'
             . (in_array($kunci, $terpilih, true) ? ' checked' : '') . '><span>' . e($label) . '</span></label>';
@@ -122,7 +122,7 @@ $kotak_fitur = function (array $terpilih, $peran_sa) {
 };
 $bawaan_per_peran = ['Super Admin' => array_keys(FITUR_AKSES), 'Admin' => fitur_bawaan('Admin'), 'Petugas Loket' => fitur_bawaan('Petugas Loket')];
 ?>
-<div class="grid lg:grid-cols-[380px_1fr] gap-4 items-start">
+<div class="grid grid-cols-1 lg:grid-cols-[380px_minmax(0,1fr)] gap-4 items-start">
   <div class="space-y-4">
     <form method="post" class="bg-white rounded-2xl border border-surface-container-high p-5 space-y-3">
       <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
@@ -152,8 +152,8 @@ $bawaan_per_peran = ['Super Admin' => array_keys(FITUR_AKSES), 'Admin' => fitur_
     <div class="divide-y divide-surface-container">
       <?php foreach ($daftar as $u): $diri = (int)$u['id'] === $saya; ?>
         <details class="group <?= $u['aktif'] ? '' : 'opacity-60' ?>">
-          <summary class="cursor-pointer list-none px-4 py-3 grid grid-cols-[1fr_auto] md:grid-cols-[1fr_130px_90px_24px] gap-3 items-center hover:bg-surface-bright">
-            <span>
+          <summary class="cursor-pointer list-none px-4 py-3 grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_130px_90px_24px] gap-3 items-center hover:bg-surface-bright">
+            <span class="min-w-0 break-words">
               <span class="font-semibold text-primary"><?= e($u['nama']) ?></span><?= $diri ? ' <span class="text-label-sm text-secondary">(Anda)</span>' : '' ?>
               <span class="block text-body-sm text-on-surface-variant"><?= e($u['username']) ?>
                 <?php if ($u['peran'] !== 'Super Admin' && ($fitur_u = baca_fitur($u['fitur'])) !== null && array_merge(array_diff($fitur_u, fitur_bawaan($u['peran'])), array_diff(fitur_bawaan($u['peran']), $fitur_u))): ?>
@@ -165,7 +165,7 @@ $bawaan_per_peran = ['Super Admin' => array_keys(FITUR_AKSES), 'Admin' => fitur_
             <span class="hidden md:block text-label-sm text-center <?= $u['aktif'] ? 'text-[#065F46]' : 'text-error' ?>"><?= $u['aktif'] ? 'Aktif' : 'Nonaktif' ?></span>
             <span class="hidden md:block material-symbols-outlined text-on-surface-variant group-open:rotate-180 transition-transform">expand_more</span>
           </summary>
-          <div class="px-4 pb-4 bg-surface-bright grid md:grid-cols-2 gap-4">
+          <div class="px-4 pb-4 bg-surface-bright grid grid-cols-1 md:grid-cols-2 gap-4">
             <form method="post" class="space-y-2">
               <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
               <input type="hidden" name="aksi" value="ubah">

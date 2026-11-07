@@ -163,7 +163,7 @@
     peringatan.replaceChildren();
     d.peringatan.forEach((t) => {
       const p = el('p', 'rounded-lg bg-[#FEF2F2] text-[#991B1B] px-3 py-2 font-semibold flex gap-2');
-      p.append(el('span', 'material-symbols-outlined text-[20px]', 'warning'), el('span', '', t));
+      p.append(el('span', 'material-symbols-outlined text-[20px] shrink-0', 'warning'), el('span', 'min-w-0 break-words', t));
       peringatan.appendChild(p);
     });
     isiGambar('p-foto', 'p-foto-tautan', 'p-foto-kosong', d.foto_url);

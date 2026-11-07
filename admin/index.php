@@ -172,7 +172,7 @@ $tab = 'px-4 py-2 rounded-lg text-label-lg inline-flex items-center gap-1.5';
   <div class="bg-white rounded-2xl border border-surface-container-high p-4"><span class="block text-label-sm text-on-surface-variant uppercase">Rombongan</span><span class="text-headline-lg font-extrabold text-primary tabular"><?= $total_rombongan ?></span></div>
   <div class="bg-white rounded-2xl border border-surface-container-high p-4"><span class="block text-label-sm text-on-surface-variant uppercase">Total Pengunjung</span><span class="text-headline-lg font-extrabold text-primary tabular"><?= $total_orang ?></span></div>
   <?php foreach ($rekap as $jenis => $isi_sesi): ?>
-    <div class="bg-white rounded-2xl border border-surface-container-high p-4">
+    <div class="col-span-2 lg:col-span-1 bg-white rounded-2xl border border-surface-container-high p-4">
       <span class="block text-label-sm text-on-surface-variant uppercase mb-2"><?= e($jenis) ?> per Sesi</span>
       <div class="grid grid-cols-4 gap-1 text-center">
         <?php foreach (SESI_KUNJUNGAN as $no => $s): $isi = $isi_sesi[$no] ?? 0; ?>
@@ -204,24 +204,26 @@ $tab = 'px-4 py-2 rounded-lg text-label-lg inline-flex items-center gap-1.5';
 <div class="space-y-3">
   <?php foreach ($daftar as $d): ?>
     <details class="bg-white rounded-2xl border border-surface-container-high group">
-      <summary class="cursor-pointer list-none p-4 grid <?= $bisa_hapus ? 'grid-cols-[20px_1fr_1fr] md:grid-cols-[20px_180px_1fr_1fr_170px_auto]' : 'grid-cols-2 md:grid-cols-[180px_1fr_1fr_170px_auto]' ?> gap-3 items-center">
-        <?php if ($bisa_hapus): ?><input type="checkbox" name="ids[]" value="<?= (int)$d['id'] ?>" form="form-hapus-pendaftaran" class="pilih-daftar w-4 h-4 accent-[#00102d]" aria-label="Pilih <?= e($d['kode_booking']) ?>"><?php endif; ?>
-        <span>
+      <summary class="cursor-pointer list-none p-4 grid <?= $bisa_hapus ? 'grid-cols-[20px_minmax(0,1fr)] md:grid-cols-[20px_180px_minmax(0,1fr)_minmax(0,1fr)_170px_auto]' : 'grid-cols-[minmax(0,1fr)] md:grid-cols-[180px_minmax(0,1fr)_minmax(0,1fr)_170px_auto]' ?> gap-3 items-center">
+        <?php if ($bisa_hapus): ?><input type="checkbox" name="ids[]" value="<?= (int)$d['id'] ?>" form="form-hapus-pendaftaran" class="pilih-daftar self-start mt-1 w-4 h-4 accent-[#00102d]" aria-label="Pilih <?= e($d['kode_booking']) ?>"><?php endif; ?>
+        <div class="grid grid-cols-2 gap-x-3 gap-y-2 md:contents">
+        <span class="min-w-0">
           <span class="block font-bold text-primary tabular"><?= e($d['kode_booking']) ?></span>
           <span class="text-body-sm text-on-surface-variant"><?= e($d['jenis_layanan']) ?> • Sesi <?= (int)$d['sesi'] ?></span>
         </span>
-        <span><span class="block font-semibold"><?= e($d['nama_ketua']) ?></span><span class="text-body-sm text-on-surface-variant"><?= e($d['hubungan']) ?> • <?= (int)$d['jumlah_pengunjung'] ?> orang</span></span>
-        <span><span class="block font-semibold"><?= e(trim($d['nama_wbp'] . ' ' . $d['bin_binti'])) ?></span><span class="text-body-sm text-on-surface-variant"><?= e($d['kategori']) ?> • Blok <?= e($d['blok'] ?: '-') ?></span></span>
-        <span class="text-body-sm">
+        <span class="min-w-0"><span class="block font-semibold break-words"><?= e($d['nama_ketua']) ?></span><span class="text-body-sm text-on-surface-variant"><?= e($d['hubungan']) ?> • <?= (int)$d['jumlah_pengunjung'] ?> orang</span></span>
+        <span class="min-w-0"><span class="block font-semibold break-words"><?= e(trim($d['nama_wbp'] . ' ' . $d['bin_binti'])) ?></span><span class="text-body-sm text-on-surface-variant"><?= e($d['kategori']) ?> • Blok <?= e($d['blok'] ?: '-') ?></span></span>
+        <span class="min-w-0 text-body-sm">
           <?php if ($mode !== 'tanggal'): ?><span class="block font-semibold <?= $d['tanggal_kunjungan'] < $hari_ini ? 'text-on-surface-variant' : 'text-primary' ?>"><?= e(tanggal_indo($d['tanggal_kunjungan'])) ?></span><?php endif; ?>
           <span class="text-on-surface-variant"><?= e(SESI_KUNJUNGAN[(int)$d['sesi']]['label']) ?> WIB</span>
         </span>
-        <span class="flex items-center gap-2 justify-end">
+        <span class="col-span-2 md:col-span-1 flex items-center gap-2 justify-end">
           <a href="../print.php?kode=<?= urlencode($d['kode_booking']) ?>" target="_blank" class="inline-flex items-center gap-1 h-9 px-3 rounded-lg bg-primary text-white text-label-md" onclick="event.stopPropagation()"><span class="material-symbols-outlined text-[18px]">print</span>Cetak</a>
           <span class="material-symbols-outlined text-on-surface-variant group-open:rotate-180 transition-transform">expand_more</span>
         </span>
+        </div>
       </summary>
-      <div class="border-t border-surface-container p-4 grid md:grid-cols-2 gap-4 text-body-md">
+      <div class="border-t border-surface-container p-4 grid grid-cols-1 md:grid-cols-2 gap-4 text-body-md">
         <div class="space-y-1">
           <p><span class="text-on-surface-variant">Identitas:</span> <?= e($d['jenis_identitas']) ?> <span class="tabular"><?= e($d['nomor_identitas']) ?></span> — <?php if ($d['dokumen_file'] !== ''): ?><a class="text-primary underline" target="_blank" href="<?= e($dok($d['dokumen_file'])) ?>">lihat berkas</a><?php else: ?><span class="text-outline">berkas dihapus (lewat <?= DOKUMEN_RETENSI_HARI ?> hari)</span><?php endif; ?><?php if ($d['foto_file'] !== ''): ?> • <a class="text-primary underline" target="_blank" href="<?= e($dok($d['foto_file'])) ?>">lihat pas foto</a><?php endif; ?></p>
           <p><span class="text-on-surface-variant">WhatsApp:</span> <a class="text-primary underline tabular" target="_blank" rel="noopener" href="https://wa.me/62<?= e(substr($d['whatsapp'], 1)) ?>"><?= e($d['whatsapp']) ?></a></p>

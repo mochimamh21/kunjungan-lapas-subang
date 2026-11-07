@@ -406,7 +406,7 @@ $opsi = function (array $pilihan, $terpilih) {
 };
 $warna_status = ['Tersedia' => 'bg-[#ECFDF5] text-[#065F46]', 'Isolasi' => 'bg-[#FFFBEB] text-[#92400E]', 'Tidak Tersedia' => 'bg-[#FEF2F2] text-[#991B1B]'];
 ?>
-<div class="grid lg:grid-cols-2 gap-4 mb-6">
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
   <form method="post" enctype="multipart/form-data" class="bg-white rounded-2xl border border-surface-container-high p-5">
     <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
     <input type="hidden" name="aksi" value="csv">
@@ -445,7 +445,7 @@ $warna_status = ['Tersedia' => 'bg-[#ECFDF5] text-[#065F46]', 'Isolasi' => 'bg-[
 <datalist id="daftar-blok"><?php foreach ($daftar_blok as $b): ?><option value="<?= e($b) ?>"><?php endforeach; ?></datalist>
 
 <div class="bg-white rounded-2xl border border-surface-container-high">
-  <form method="get" class="p-4 grid sm:grid-cols-2 lg:grid-cols-[1fr_200px_190px_210px_auto] gap-2 items-end border-b border-surface-container">
+  <form method="get" class="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_200px_190px_210px_auto] gap-2 items-end border-b border-surface-container">
     <label class="text-label-md text-on-surface-variant">Nama / bin-binti<input type="search" name="q" value="<?= e($filter['q']) ?>" placeholder="mis. Ahmad Fauzi" class="<?= $input ?> mt-1"></label>
     <label class="text-label-md text-on-surface-variant">Blok / kamar<input type="search" name="blok" value="<?= e($filter['blok']) ?>" list="daftar-blok" placeholder="mis. F.2" class="<?= $input ?> mt-1"></label>
     <label class="text-label-md text-on-surface-variant">Kategori
@@ -484,7 +484,7 @@ $warna_status = ['Tersedia' => 'bg-[#ECFDF5] text-[#065F46]', 'Isolasi' => 'bg-[
       <div id="info-semua-hasil" class="hidden rounded-lg bg-secondary-fixed/30 px-3 py-2 text-body-sm text-primary">
         Semua <strong><?= $total ?></strong> WBP hasil filter dipilih (termasuk yang ada di halaman lain). <button type="button" id="batal-semua-hasil" class="underline">Batal</button>
       </div>
-      <div class="grid sm:grid-cols-2 lg:grid-cols-[200px_1fr_auto] gap-2 items-end">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[200px_minmax(0,1fr)_auto] gap-2 items-end">
         <label class="text-label-md text-on-surface-variant">Tindakan untuk yang dipilih
           <select name="tindakan" id="tindakan" class="<?= $input ?> mt-1">
             <option value="status">Ubah status / isolasi</option>
@@ -494,7 +494,7 @@ $warna_status = ['Tersedia' => 'bg-[#ECFDF5] text-[#065F46]', 'Isolasi' => 'bg-[
           </select>
         </label>
         <div>
-          <div data-tindakan="status" class="grid sm:grid-cols-[180px_1fr] gap-2">
+          <div data-tindakan="status" class="grid grid-cols-1 sm:grid-cols-[180px_minmax(0,1fr)] gap-2">
             <label class="text-label-md text-on-surface-variant">Status baru<select name="status_baru" id="status_baru" class="<?= $input ?> mt-1"><?= $opsi(STATUS_WBP, 'Isolasi') ?></select></label>
             <label class="text-label-md text-on-surface-variant" id="label-alasan">Alasan (tampil di popup pengunjung)<input name="alasan_baru" maxlength="255" placeholder="mis. karantina kesehatan blok F" class="<?= $input ?> mt-1"></label>
           </div>
@@ -510,9 +510,9 @@ $warna_status = ['Tersedia' => 'bg-[#ECFDF5] text-[#065F46]', 'Isolasi' => 'bg-[
   <div class="divide-y divide-surface-container">
     <?php foreach ($daftar as $w): ?>
       <details class="group">
-        <summary class="cursor-pointer list-none px-4 py-3 grid grid-cols-[20px_1fr_auto] md:grid-cols-[20px_1fr_120px_140px_130px_24px] gap-3 items-center hover:bg-surface-bright">
+        <summary class="cursor-pointer list-none px-4 py-3 grid grid-cols-[20px_minmax(0,1fr)_auto] md:grid-cols-[20px_minmax(0,1fr)_120px_140px_130px_24px] gap-3 items-center hover:bg-surface-bright">
           <input type="checkbox" name="ids[]" value="<?= (int)$w['id'] ?>" form="form-massal" class="pilih-wbp w-4 h-4 accent-[#00102d]" aria-label="Pilih <?= e($w['nama_wbp']) ?>">
-          <span><span class="font-semibold text-primary"><?= e($w['nama_wbp']) ?></span> <span class="text-on-surface-variant"><?= e($w['bin_binti']) ?></span>
+          <span class="min-w-0 break-words"><span class="font-semibold text-primary"><?= e($w['nama_wbp']) ?></span> <span class="text-on-surface-variant"><?= e($w['bin_binti']) ?></span>
             <span class="md:hidden block text-body-sm text-on-surface-variant"><?= e($w['kategori']) ?> • Blok <?= e($w['blok'] ?: '-') ?></span>
             <?php if ($w['alasan_status']): ?><span class="block text-body-sm text-on-surface-variant"><?= e($w['alasan_status']) ?></span><?php endif; ?>
             <?php if (isset($sanksi_aktif[(int)$w['id']])): ?><a href="larangan.php?q=<?= urlencode($w['nama_wbp']) ?>" class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md bg-[#FEF2F2] text-[#991B1B] text-label-sm"><span class="material-symbols-outlined text-[14px]">gavel</span>Sanksi s.d. <?= e(tanggal_indo($sanksi_aktif[(int)$w['id']])) ?></a><?php endif; ?></span>
@@ -521,7 +521,7 @@ $warna_status = ['Tersedia' => 'bg-[#ECFDF5] text-[#065F46]', 'Isolasi' => 'bg-[
           <span class="px-2.5 py-1 rounded-full text-label-sm text-center <?= $warna_status[$w['status']] ?>"><?= e($w['status']) ?></span>
           <span class="hidden md:block material-symbols-outlined text-on-surface-variant group-open:rotate-180 transition-transform">expand_more</span>
         </summary>
-        <form method="post" class="px-4 pb-4 grid sm:grid-cols-2 lg:grid-cols-6 gap-2 items-end bg-surface-bright">
+        <form method="post" class="px-4 pb-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 items-end bg-surface-bright">
           <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
           <input type="hidden" name="aksi" value="simpan">
           <input type="hidden" name="id" value="<?= (int)$w['id'] ?>">

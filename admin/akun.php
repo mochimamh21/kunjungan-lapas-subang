@@ -29,7 +29,7 @@ $menu_aktif = 'akun';
 require __DIR__ . '/../includes/admin-header.php';
 $input = 'h-10 px-3 rounded-lg border border-outline-variant bg-white w-full mt-1';
 ?>
-<div class="grid md:grid-cols-2 gap-4 max-w-4xl">
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-4xl">
   <div class="bg-white rounded-2xl border border-surface-container-high p-5">
     <h2 class="text-title-lg font-bold text-primary flex items-center gap-2 mb-3"><span class="material-symbols-outlined">account_circle</span>Akun Saya</h2>
     <dl class="space-y-2 text-body-md">

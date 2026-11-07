@@ -16,7 +16,7 @@ $alasan_baku = ['Dokumen identitas tidak sesuai / tidak asli', 'Foto tidak sesua
   <?php endif; ?>
   <div class="space-y-3">
     <?php foreach ($menunggu as $m): ?>
-      <article class="rounded-2xl border-2 border-secondary-fixed-dim bg-white p-4 grid md:grid-cols-[96px_1fr_260px] gap-4">
+      <article class="rounded-2xl border-2 border-secondary-fixed-dim bg-white p-4 grid grid-cols-1 md:grid-cols-[96px_minmax(0,1fr)_260px] gap-4">
         <div>
           <?php $berkas_foto = $m['foto_file'] !== '' ? $m['foto_file'] : $m['dokumen_file']; ?>
           <?php if (preg_match('/\.(jpg|png)$/', $berkas_foto)): ?>
@@ -41,7 +41,7 @@ $alasan_baku = ['Dokumen identitas tidak sesuai / tidak asli', 'Foto tidak sesua
           <p><span class="text-on-surface-variant">WBP:</span> <strong><?= e(trim($m['nama_wbp'] . ' ' . $m['bin_binti'])) ?></strong> • Blok <?= e($m['blok'] ?: '-') ?> • <?= e($m['jenis_layanan']) ?></p>
           <p class="text-on-surface-variant">Sesi <?= (int)$m['sesi'] ?> (<?= e(SESI_KUNJUNGAN[(int)$m['sesi']]['label']) ?>) • <span class="tabular"><?= e($m['kode_booking']) ?></span> • check-in <?= e(date('H.i', strtotime($m['waktu_checkin']))) ?></p>
           <?php foreach ($m['peringatan'] as $teks): ?>
-            <p class="mt-1 rounded-lg bg-[#FEF2F2] text-[#991B1B] px-3 py-1.5 font-semibold flex gap-1.5"><span class="material-symbols-outlined text-[18px]">warning</span><?= e($teks) ?></p>
+            <p class="mt-1 rounded-lg bg-[#FEF2F2] text-[#991B1B] px-3 py-1.5 font-semibold flex gap-1.5"><span class="material-symbols-outlined text-[18px] shrink-0">warning</span><span class="min-w-0 break-words"><?= e($teks) ?></span></p>
           <?php endforeach; ?>
         </div>
         <div class="space-y-2">
@@ -78,13 +78,13 @@ $alasan_baku = ['Dokumen identitas tidak sesuai / tidak asli', 'Foto tidak sesua
   <div class="bg-white rounded-2xl border border-surface-container-high divide-y divide-surface-container">
     <?php if (!$disetujui): ?><p class="p-5 text-center text-on-surface-variant">Belum ada nomor antrian pada tanggal ini.</p><?php endif; ?>
     <?php foreach ($disetujui as $a): ?>
-      <div class="px-4 py-3 grid grid-cols-[56px_1fr_auto] gap-3 items-center">
+      <div class="px-4 py-3 grid grid-cols-[56px_minmax(0,1fr)_auto] gap-3 items-center">
         <span class="w-12 h-12 rounded-xl bg-primary text-white text-title-lg font-extrabold flex items-center justify-center tabular"><?= (int)$a['nomor_antrian'] ?></span>
         <span class="min-w-0">
-          <span class="font-semibold text-primary"><?= e($a['nama_ketua']) ?></span> <span class="text-body-sm text-on-surface-variant">• <?= (int)$a['jumlah_pengunjung'] ?> orang • Sesi <?= (int)$a['sesi'] ?></span>
+          <span class="font-semibold text-primary break-words"><?= e($a['nama_ketua']) ?></span> <span class="text-body-sm text-on-surface-variant">• <?= (int)$a['jumlah_pengunjung'] ?> orang • Sesi <?= (int)$a['sesi'] ?></span>
           <span class="block text-body-sm text-on-surface-variant truncate"><?= e(trim($a['nama_wbp'] . ' ' . $a['bin_binti'])) ?> • Blok <?= e($a['blok'] ?: '-') ?></span>
         </span>
-        <span class="text-right text-body-sm text-on-surface-variant"><?= e(date('H.i', strtotime($a['waktu_putusan']))) ?><br><span class="text-label-sm"><?= e($a['petugas_checkin']) ?></span>
+        <span class="max-w-[8rem] break-words text-right text-body-sm text-on-surface-variant"><?= e(date('H.i', strtotime($a['waktu_putusan']))) ?><br><span class="text-label-sm"><?= e($a['petugas_checkin']) ?></span>
           <a class="block text-primary underline" target="_blank" href="../print.php?kode=<?= urlencode($a['kode_booking']) ?>&amp;antrian=1">Bukti</a></span>
       </div>
     <?php endforeach; ?>
@@ -97,7 +97,7 @@ $alasan_baku = ['Dokumen identitas tidak sesuai / tidak asli', 'Foto tidak sesua
   <div class="bg-white rounded-2xl border border-surface-container-high divide-y divide-surface-container">
     <?php foreach ($ditolak as $t): ?>
       <div class="px-4 py-3 flex flex-wrap items-center gap-3 justify-between">
-        <span><span class="font-semibold text-primary"><?= e($t['nama_ketua']) ?></span> <span class="text-body-sm text-on-surface-variant">• <span class="tabular"><?= e($t['kode_booking']) ?></span> • Sesi <?= (int)$t['sesi'] ?></span>
+        <span class="min-w-0 break-words"><span class="font-semibold text-primary"><?= e($t['nama_ketua']) ?></span> <span class="text-body-sm text-on-surface-variant">• <span class="tabular"><?= e($t['kode_booking']) ?></span> • Sesi <?= (int)$t['sesi'] ?></span>
           <span class="block text-body-sm text-error">Alasan: <?= e($t['alasan_tolak']) ?> <span class="text-on-surface-variant">(<?= e($t['petugas_checkin']) ?>)</span></span></span>
         <form method="post">
           <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">

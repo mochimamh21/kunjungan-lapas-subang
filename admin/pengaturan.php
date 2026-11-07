@@ -124,7 +124,7 @@ $foto_lokasi = gambar_situs('lokasi');
 $pin_diatur = pin_loket_diatur($conn);
 ?>
 <p class="text-body-sm text-on-surface-variant mb-4 max-w-3xl">Kolom yang dikosongkan akan kembali memakai teks bawaan.</p>
-<div class="grid xl:grid-cols-2 gap-4 items-start">
+<div class="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
   <section id="logo" class="<?= $kartu ?>">
     <h2 class="text-title-lg font-bold text-primary flex items-center gap-2"><span class="material-symbols-outlined">image</span>Logo</h2>
     <p class="text-body-sm text-on-surface-variant mt-1 mb-4">Dipakai di header, lambang beranda, panel petugas, bukti A5, dan ikon tab browser.</p>
@@ -156,7 +156,7 @@ $pin_diatur = pin_loket_diatur($conn);
     <h2 class="text-title-lg font-bold text-primary flex items-center gap-2"><span class="material-symbols-outlined">pin</span>PIN Loket (Check-in Kiosk)</h2>
     <p class="text-body-sm text-on-surface-variant">Petugas membuka <strong>Mode Petugas</strong> di halaman check-in dengan PIN ini, lalu memeriksa dokumen dan menekan Setujui atau Tolak langsung di layar itu, tanpa login panel admin. Tanpa PIN, pengunjung tidak bisa menyetujui dirinya sendiri.</p>
     <p class="text-body-sm"><strong class="<?= $pin_diatur ? 'text-[#065F46]' : 'text-error' ?>"><?= $pin_diatur ? 'PIN sudah diatur.' : 'PIN belum diatur.' ?></strong> Mode Petugas menutup sendiri setelah <?= LOKET_IDLE_DETIK / 60 ?> menit tanpa aktivitas.</p>
-    <div class="grid sm:grid-cols-2 gap-3">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
       <label class="block text-label-md"><?= $pin_diatur ? 'PIN baru' : 'PIN' ?> (6 angka)<input name="pin" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" required autocomplete="new-password" class="<?= $input ?>"></label>
       <label class="block text-label-md">Ulangi PIN<input name="pin2" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" required autocomplete="new-password" class="<?= $input ?>"></label>
     </div>
@@ -168,7 +168,7 @@ $pin_diatur = pin_loket_diatur($conn);
     <input type="hidden" name="aksi" value="kontak">
     <h2 class="text-title-lg font-bold text-primary flex items-center gap-2"><span class="material-symbols-outlined">contact_phone</span>Kontak &amp; Footer</h2>
     <p class="text-body-sm text-on-surface-variant">Tampil di bar atas, footer semua halaman, dan bagian lokasi di beranda.</p>
-    <div class="grid sm:grid-cols-2 gap-3">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
       <?= $isian('telepon') ?>
       <?= $isian('jam_layanan') ?>
       <?= $isian('email', 'sm:col-span-2') ?>
@@ -182,7 +182,7 @@ $pin_diatur = pin_loket_diatur($conn);
     <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
     <input type="hidden" name="aksi" value="lokasi">
     <h2 class="text-title-lg font-bold text-primary flex items-center gap-2"><span class="material-symbols-outlined">pin_drop</span>Lokasi &amp; Fasilitas (Beranda)</h2>
-    <div class="grid lg:grid-cols-[320px_1fr] gap-5">
+    <div class="grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] gap-5">
       <div class="space-y-2">
         <div class="relative rounded-xl overflow-hidden aspect-[4/3] bg-surface-container">
           <img src="<?= e($foto_lokasi ?? 'https://lh3.googleusercontent.com/aida-public/AB6AXuDHXDqlkV_X3E-85gGyorGjg6jlVn41dK-N7O3b-BMI02TPFaYAX-Bvcw-26b1qZ2yPHPe6BUICMrV_dw3YnbwIYblUonIwm1v7LYmjzIjt-ftkkQOyTYxlAEI77vXntFxHXQ3kQ_oIaqQqr4UaMcYViaVdAD4-1iD_zibRQUUISojHgOowKoSlCz1D32kKS1afvbcyKKZj_kSZtkMKUD5lpxSbOpx3uMdu5uCB-sU') ?>" alt="Foto lokasi saat ini" class="absolute inset-0 w-full h-full object-cover">
@@ -193,7 +193,7 @@ $pin_diatur = pin_loket_diatur($conn);
         <p class="text-body-sm text-on-surface-variant"><?= $foto_lokasi ? 'Foto unggahan.' : 'Masih foto contoh dari desain.' ?> Disarankan foto mendatar (landscape), JPG, maks. 3 MB.</p>
         <label class="block text-label-md">Ganti foto (opsional)<input type="file" name="gambar" accept="image/png,image/jpeg,image/webp" class="<?= $kolom_file ?> mt-1 w-full"></label>
       </div>
-      <div class="grid sm:grid-cols-2 gap-3 content-start">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 content-start">
         <?= $isian('foto_label') ?>
         <?= $isian('foto_judul') ?>
         <?= $isian('lokasi_judul', 'sm:col-span-2') ?>

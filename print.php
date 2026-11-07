@@ -29,7 +29,7 @@ $ada_foto = (bool)preg_match('/\.(jpg|png)$/', $berkas_foto) && is_file(UPLOAD_D
 $judul_halaman = ($antrian ? 'Bukti Check-in ' : 'Bukti Pendaftaran ') . $kode;
 $halaman_aktif = 'cek';
 $baris = function ($label, $nilai) {
-    return '<div class="baris-bukti flex gap-3 py-1.5 border-b border-surface-container"><span class="w-36 shrink-0 text-on-surface-variant">' . e($label) . '</span><span class="font-semibold text-primary">: ' . e($nilai) . '</span></div>';
+    return '<div class="baris-bukti flex gap-3 py-1.5 border-b border-surface-container"><span class="w-28 sm:w-36 shrink-0 text-on-surface-variant">' . e($label) . '</span><span class="min-w-0 break-words font-semibold text-primary">: ' . e($nilai) . '</span></div>';
 };
 require __DIR__ . '/includes/header.php';
 ?>
@@ -92,10 +92,10 @@ require __DIR__ . '/includes/header.php';
       <?= $baris('Hubungan', $d['hubungan']) ?>
       <?= $baris('Jumlah Pengunjung', $d['jumlah_pengunjung'] . ' orang') ?>
       <div class="baris-bukti flex gap-3 py-1.5 border-b border-surface-container">
-        <span class="w-36 shrink-0 text-on-surface-variant">Nama-nama Pengikut</span>
-        <span class="font-semibold text-primary flex gap-1"><span>:</span>
+        <span class="w-28 sm:w-36 shrink-0 text-on-surface-variant">Nama-nama Pengikut</span>
+        <span class="min-w-0 font-semibold text-primary flex gap-1"><span>:</span>
           <?php if (!$pengikut): ?><span>-</span><?php else: ?>
-            <ul><?php foreach ($pengikut as $nama): ?><li>• <?= e($nama) ?></li><?php endforeach; ?></ul>
+            <ul class="min-w-0"><?php foreach ($pengikut as $nama): ?><li class="break-words">• <?= e($nama) ?></li><?php endforeach; ?></ul>
           <?php endif; ?>
         </span>
       </div>

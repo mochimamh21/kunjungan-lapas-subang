@@ -100,7 +100,7 @@ $input = 'h-10 px-3 rounded-lg border border-outline-variant bg-white w-full mt-
   </div>
   <div class="space-y-3">
     <?php foreach (array_keys(HARI_LAYANAN_BAWAAN) as $i => $grup): [$ikon, $ket] = $keterangan_grup[$grup]; ?>
-      <div class="grid lg:grid-cols-[260px_1fr] gap-3 items-center rounded-xl bg-surface-container-low p-3">
+      <div class="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-3 items-center rounded-xl bg-surface-container-low p-3">
         <div class="flex items-center gap-3">
           <span class="material-symbols-outlined text-primary"><?= $ikon ?></span>
           <div><span class="block font-bold text-primary"><?= e($grup) ?></span><span class="text-body-sm text-on-surface-variant"><?= e($ket) ?></span></div>
@@ -116,7 +116,7 @@ $input = 'h-10 px-3 rounded-lg border border-outline-variant bg-white w-full mt-
     <?php endforeach; ?>
   </div>
 </form>
-<div class="grid lg:grid-cols-[380px_1fr] gap-4 items-start">
+<div class="grid grid-cols-1 lg:grid-cols-[380px_minmax(0,1fr)] gap-4 items-start">
   <form method="post" class="bg-white rounded-2xl border border-surface-container-high p-5 space-y-3">
     <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
     <h2 class="text-title-lg font-bold text-primary flex items-center gap-2"><span class="material-symbols-outlined">event_busy</span>Tutup Jadwal</h2>

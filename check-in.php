@@ -57,7 +57,7 @@ $tombol_besar = 'w-full h-14 rounded-xl text-title-md font-bold inline-flex item
       </div>
       <div id="p-peringatan" class="mt-3 space-y-1.5"></div>
 
-      <div class="mt-4 grid sm:grid-cols-[150px_1fr] gap-4">
+      <div class="mt-4 grid grid-cols-1 sm:grid-cols-[150px_minmax(0,1fr)] gap-4">
         <figure>
           <div id="p-foto-kosong" class="hidden w-[150px] h-[200px] rounded-lg bg-surface-container flex items-center justify-center text-label-sm text-on-surface-variant text-center px-2">Pas foto tidak tersedia</div>
           <a id="p-foto-tautan" target="_blank" rel="noopener"><img id="p-foto" alt="Pas foto pengunjung" class="hidden w-[150px] h-[200px] object-cover object-top rounded-lg border border-outline-variant"></a>
@@ -71,7 +71,7 @@ $tombol_besar = 'w-full h-14 rounded-xl text-title-md font-bold inline-flex item
         </figure>
       </div>
 
-      <dl id="p-data" class="mt-4 grid grid-cols-[110px_1fr] gap-x-3 gap-y-1.5 text-body-sm"></dl>
+      <dl id="p-data" class="mt-4 grid grid-cols-[110px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-body-sm"></dl>
       <div id="p-pengikut-wrap" class="hidden mt-3">
         <span class="text-label-md text-primary font-semibold">Pengikut</span>
         <ul id="p-pengikut" class="mt-1 space-y-1 text-body-sm"></ul>

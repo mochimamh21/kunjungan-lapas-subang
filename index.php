@@ -83,14 +83,14 @@ require __DIR__ . '/includes/header.php';
 </div>
 </div>
 <!-- Quick Operational Metrics Strip -->
-<div class="mt-14 grid grid-cols-2 md:grid-cols-4 gap-space-md">
+<div class="mt-14 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-space-md">
 <div class="p-4 rounded-xl bg-primary-container/50 backdrop-blur-sm flex items-center gap-3.5 shadow-sm">
 <div class="w-11 h-11 rounded-lg bg-secondary-fixed/20 flex items-center justify-center text-secondary-fixed shrink-0">
 <span class="material-symbols-outlined text-headline-sm">groups</span>
 </div>
 <div class="min-w-0">
 <span class="block font-headline-sm text-headline-sm text-white font-extrabold leading-none">10 Orang</span>
-<span class="font-body-sm text-body-sm text-on-primary-container truncate">Kapasitas Maks per Sesi</span>
+<span class="block font-body-sm text-body-sm text-on-primary-container leading-snug">Kapasitas Maks per Sesi</span>
 </div>
 </div>
 <div class="p-4 rounded-xl bg-primary-container/50 backdrop-blur-sm flex items-center gap-3.5 shadow-sm">
@@ -99,7 +99,7 @@ require __DIR__ . '/includes/header.php';
 </div>
 <div class="min-w-0">
 <span class="block font-headline-sm text-headline-sm text-white font-extrabold leading-none">Maks. 5</span>
-<span class="font-body-sm text-body-sm text-on-primary-container truncate">Pengunjung / Rombongan</span>
+<span class="block font-body-sm text-body-sm text-on-primary-container leading-snug">Pengunjung / Rombongan</span>
 </div>
 </div>
 <div class="p-4 rounded-xl bg-primary-container/50 backdrop-blur-sm flex items-center gap-3.5 shadow-sm">
@@ -108,7 +108,7 @@ require __DIR__ . '/includes/header.php';
 </div>
 <div class="min-w-0">
 <span class="block font-headline-sm text-headline-sm text-white font-extrabold leading-none">4 Sesi / Hari</span>
-<span class="font-body-sm text-body-sm text-on-primary-container truncate">08.00 s/d 11.00 WIB</span>
+<span class="block font-body-sm text-body-sm text-on-primary-container leading-snug">08.00 s/d 11.00 WIB</span>
 </div>
 </div>
 <div class="p-4 rounded-xl bg-primary-container/50 backdrop-blur-sm flex items-center gap-3.5 shadow-sm">
@@ -117,7 +117,7 @@ require __DIR__ . '/includes/header.php';
 </div>
 <div class="min-w-0">
 <span class="block font-headline-sm text-headline-sm text-white font-extrabold leading-none">100% Gratis</span>
-<span class="font-body-sm text-body-sm text-on-primary-container truncate">Tanpa Pungutan Biaya</span>
+<span class="block font-body-sm text-body-sm text-on-primary-container leading-snug">Tanpa Pungutan Biaya</span>
 </div>
 </div>
 </div>

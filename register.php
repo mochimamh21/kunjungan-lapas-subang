@@ -35,9 +35,9 @@ require __DIR__ . '/includes/header.php';
 
   <ol class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-8" id="stepper">
     <?php foreach (['Identitas & Rombongan', 'Data WBP', 'Jadwal & Sesi', 'Pernyataan'] as $i => $langkah): ?>
-      <li><a href="#bagian-<?= $i + 1 ?>" class="flex items-center gap-3 p-3 rounded-xl bg-surface-container-lowest border border-surface-container-high hover:border-secondary-fixed-dim">
+      <li class="min-w-0"><a href="#bagian-<?= $i + 1 ?>" class="flex items-center gap-2 sm:gap-3 p-2.5 sm:p-3 rounded-xl bg-surface-container-lowest border border-surface-container-high hover:border-secondary-fixed-dim">
         <span class="w-9 h-9 rounded-full bg-primary text-white flex items-center justify-center font-bold shrink-0"><?= $i + 1 ?></span>
-        <span><span class="block text-label-sm text-on-surface-variant uppercase">Tahap <?= $i + 1 ?></span><span class="text-label-lg text-primary"><?= e($langkah) ?></span></span>
+        <span class="min-w-0"><span class="block text-label-sm text-on-surface-variant uppercase">Tahap <?= $i + 1 ?></span><span class="block text-label-lg text-primary break-words"><?= e($langkah) ?></span></span>
       </a></li>
     <?php endforeach; ?>
   </ol>
@@ -103,8 +103,8 @@ require __DIR__ . '/includes/header.php';
 
     <!-- BAGIAN 2 -->
     <section class="<?= $kartu ?>">
-      <div class="flex items-start justify-between gap-3 mb-6">
-        <div class="flex items-start gap-3">
+      <div class="flex flex-wrap items-start justify-between gap-3 mb-6">
+        <div class="flex items-start gap-3 min-w-0">
           <span class="material-symbols-outlined text-primary text-[28px]">group</span>
           <div>
             <h2 class="text-headline-sm text-primary font-bold">Bagian 2: Anggota Rombongan</h2>
@@ -216,7 +216,7 @@ require __DIR__ . '/includes/header.php';
       <span class="w-11 h-11 rounded-full bg-error-container text-error flex items-center justify-center"><span class="material-symbols-outlined">warning</span></span>
       <h3 class="text-title-lg font-bold text-error">Kunjungan Tidak Dapat Dilakukan</h3>
     </div>
-    <p id="modal-wbp-pesan" class="text-body-lg text-on-surface"></p>
+    <p id="modal-wbp-pesan" class="text-body-lg text-on-surface break-words"></p>
     <div class="mt-6 flex flex-wrap gap-3">
       <span id="modal-wbp-dokumen" class="contents"></span>
       <button type="button" id="modal-wbp-tutup" class="flex-1 min-w-[120px] h-11 rounded-lg bg-primary text-white font-bold">Mengerti</button>
