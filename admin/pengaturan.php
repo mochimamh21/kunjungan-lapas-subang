@@ -46,6 +46,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('pengaturan.php#' . $nama);
     }
 
+    if ($aksi === 'pin_loket') {
+        $pin = (string)($_POST['pin'] ?? '');
+        if (!preg_match('/^\d{6}$/', $pin)) {
+            flash('PIN harus tepat 6 angka.', 'gagal');
+        } elseif ($pin !== (string)($_POST['pin2'] ?? '')) {
+            flash('Konfirmasi PIN tidak sama.', 'gagal');
+        } else {
+            simpan_pin_loket($conn, $pin);
+            flash('PIN loket tersimpan. Berikan PIN ini hanya kepada petugas loket.');
+        }
+        redirect('pengaturan.php#pin');
+    }
+
     if ($aksi === 'logo') {
         $galat = simpan_gambar($_FILES['gambar'] ?? [], 'logo', GAMBAR_SITUS['logo']['maks'], $dimensi);
         if ($galat) {
@@ -108,6 +121,7 @@ $isian = function ($kunci, $lebar = '') use ($input) {
     return $html . '</label>';
 };
 $foto_lokasi = gambar_situs('lokasi');
+$pin_diatur = pin_loket_diatur($conn);
 ?>
 <p class="text-body-sm text-on-surface-variant mb-4 max-w-3xl">Kolom yang dikosongkan akan kembali memakai teks bawaan.</p>
 <div class="grid xl:grid-cols-2 gap-4 items-start">
@@ -135,6 +149,19 @@ $foto_lokasi = gambar_situs('lokasi');
       </form>
     <?php endif; ?>
   </section>
+
+  <form id="pin" method="post" class="<?= $kartu ?> space-y-3">
+    <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+    <input type="hidden" name="aksi" value="pin_loket">
+    <h2 class="text-title-lg font-bold text-primary flex items-center gap-2"><span class="material-symbols-outlined">pin</span>PIN Loket (Check-in Kiosk)</h2>
+    <p class="text-body-sm text-on-surface-variant">Petugas membuka <strong>Mode Petugas</strong> di halaman check-in dengan PIN ini, lalu memeriksa dokumen dan menekan Setujui atau Tolak langsung di layar itu, tanpa login panel admin. Tanpa PIN, pengunjung tidak bisa menyetujui dirinya sendiri.</p>
+    <p class="text-body-sm"><strong class="<?= $pin_diatur ? 'text-[#065F46]' : 'text-error' ?>"><?= $pin_diatur ? 'PIN sudah diatur.' : 'PIN belum diatur.' ?></strong> Mode Petugas menutup sendiri setelah <?= LOKET_IDLE_DETIK / 60 ?> menit tanpa aktivitas.</p>
+    <div class="grid sm:grid-cols-2 gap-3">
+      <label class="block text-label-md"><?= $pin_diatur ? 'PIN baru' : 'PIN' ?> (6 angka)<input name="pin" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" required autocomplete="new-password" class="<?= $input ?>"></label>
+      <label class="block text-label-md">Ulangi PIN<input name="pin2" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" required autocomplete="new-password" class="<?= $input ?>"></label>
+    </div>
+    <button class="h-11 px-5 rounded-lg bg-primary text-white font-bold"><?= $pin_diatur ? 'Ganti PIN' : 'Simpan PIN' ?></button>
+  </form>
 
   <form id="kontak" method="post" class="<?= $kartu ?> space-y-3">
     <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">

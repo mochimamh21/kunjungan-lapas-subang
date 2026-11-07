@@ -657,6 +657,12 @@ function pastikan_kolom_pendaftaran($conn) {
             ADD petugas_checkin VARCHAR(100) NOT NULL DEFAULT '',
             ADD INDEX idx_antrian (tanggal_kunjungan, nomor_antrian)");
     }
+    $conn->query("CREATE TABLE IF NOT EXISTS pin_loket_gagal (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        ip VARCHAR(45) NOT NULL,
+        waktu TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_ip_waktu (ip, waktu)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $conn->query("CREATE TABLE IF NOT EXISTS checkin_gagal (
         id INT AUTO_INCREMENT PRIMARY KEY,
         ip VARCHAR(45) NOT NULL,
@@ -714,7 +720,7 @@ function setujui_checkin($conn, $pendaftaran_id, $petugas) {
 
 // Sesi kiosk hanya mengenali kode yang sedang di-check-in; bukti pendaftaran tetap butuh akses biasa.
 function boleh_lihat_bukti_checkin($kode) {
-    return boleh_lihat_bukti($kode) || (($_SESSION['checkin_kode'] ?? '') === $kode);
+    return boleh_lihat_bukti($kode) || loket_aktif(false) || (($_SESSION['checkin_kode'] ?? '') === $kode);
 }
 
 // Membaca CSV unggahan menjadi [nomor baris => [kolom => nilai]]; berhenti dengan pesan jika berkas/header salah.
@@ -745,4 +751,67 @@ function baca_csv_unggahan(array $wajib, $kembali) {
         }
     }
     return $data;
+}
+
+// ---------- Mode petugas di layar check-in (PIN loket, tanpa login panel admin) ----------
+
+const LOKET_IDLE_DETIK = 900;
+
+// Petugas yang login panel, atau sesi kiosk yang sudah membuka mode petugas dengan PIN dan belum kedaluwarsa.
+function loket_aktif($perpanjang = true) {
+    if (petugas_login()) return true;
+    if (($_SESSION['loket_sampai'] ?? 0) <= time()) return false;
+    if ($perpanjang) $_SESSION['loket_sampai'] = time() + LOKET_IDLE_DETIK;
+    return true;
+}
+
+function pin_loket_diatur($conn) {
+    pastikan_tabel_pengaturan($conn);
+    return (bool)$conn->query("SELECT 1 FROM pengaturan WHERE kunci = 'pin_loket'")->num_rows;
+}
+
+function simpan_pin_loket($conn, $pin) {
+    pastikan_tabel_pengaturan($conn);
+    $hash = password_hash($pin, PASSWORD_DEFAULT);
+    $stmt = $conn->prepare("REPLACE INTO pengaturan (kunci, nilai) VALUES ('pin_loket', ?)");
+    $stmt->bind_param('s', $hash);
+    $stmt->execute();
+}
+
+function pin_loket_benar($conn, $pin) {
+    $hash = $conn->query("SELECT nilai FROM pengaturan WHERE kunci = 'pin_loket'")->fetch_row()[0] ?? '';
+    return $hash !== '' && password_verify($pin, $hash);
+}
+
+function pin_terblokir($conn) {
+    $stmt = $conn->prepare('SELECT COUNT(*) FROM pin_loket_gagal WHERE ip = ? AND waktu > (NOW() - INTERVAL 10 MINUTE)');
+    $stmt->bind_param('s', $_SERVER['REMOTE_ADDR']);
+    $stmt->execute();
+    return (int)$stmt->get_result()->fetch_row()[0] >= 5;
+}
+
+function catat_pin_gagal($conn) {
+    $stmt = $conn->prepare('INSERT INTO pin_loket_gagal (ip) VALUES (?)');
+    $stmt->bind_param('s', $_SERVER['REMOTE_ADDR']);
+    $stmt->execute();
+    $conn->query('DELETE FROM pin_loket_gagal WHERE waktu < (NOW() - INTERVAL 1 DAY)');
+}
+
+function tolak_checkin($conn, $pendaftaran_id, $alasan, $petugas) {
+    $stmt = $conn->prepare("UPDATE pendaftaran SET status_checkin = 'Ditolak', alasan_tolak = ?, waktu_putusan = NOW(), petugas_checkin = ? WHERE id = ? AND status_checkin = 'Menunggu'");
+    $stmt->bind_param('ssi', $alasan, $petugas, $pendaftaran_id);
+    $stmt->execute();
+    return $stmt->affected_rows > 0;
+}
+
+// Hal yang perlu diperhatikan petugas sebelum menyetujui: status WBP dan sanksi pada tanggal kunjungan.
+function peringatan_kunjungan($conn, $wbp_id, $nama_wbp, $status, $alasan_status, $tanggal) {
+    $hasil = [];
+    if ($status !== 'Tersedia') {
+        $hasil[] = 'WBP berstatus ' . $status . ($alasan_status ? ': ' . $alasan_status : '') . '.';
+    }
+    if ($s = sanksi_pada(sanksi_wbp($conn, (int)$wbp_id, $tanggal, $tanggal), $tanggal)) {
+        $hasil[] = pesan_sanksi($nama_wbp, $s);
+    }
+    return $hasil;
 }

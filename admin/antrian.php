@@ -24,10 +24,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('Pilih atau tulis alasan penolakan.', 'gagal');
         } else {
             $alasan = mb_substr($alasan, 0, 255);
-            $stmt = $conn->prepare("UPDATE pendaftaran SET status_checkin = 'Ditolak', alasan_tolak = ?, waktu_putusan = NOW(), petugas_checkin = ? WHERE id = ? AND status_checkin = 'Menunggu'");
-            $stmt->bind_param('ssi', $alasan, $petugas, $id);
-            $stmt->execute();
-            flash($stmt->affected_rows ? 'Check-in ditolak.' : 'Check-in sudah diputuskan petugas lain.', $stmt->affected_rows ? 'sukses' : 'gagal');
+            $ok = tolak_checkin($conn, $id, $alasan, $petugas);
+            flash($ok ? 'Check-in ditolak.' : 'Check-in sudah diputuskan petugas lain.', $ok ? 'sukses' : 'gagal');
         }
     } elseif ($aksi === 'buka_kembali') {
         $stmt = $conn->prepare("UPDATE pendaftaran SET status_checkin = 'Menunggu', alasan_tolak = '', waktu_putusan = NULL, petugas_checkin = '' WHERE id = ? AND status_checkin = 'Ditolak'");
@@ -79,13 +77,7 @@ foreach ($semua as $r) {
     switch ($r['status_checkin']) {
         case 'Menunggu':
             $r['pengikut'] = $pengikut_per[(int)$r['id']] ?? [];
-            $r['peringatan'] = [];
-            if ($r['status_wbp'] !== 'Tersedia') {
-                $r['peringatan'][] = 'WBP berstatus ' . $r['status_wbp'] . ($r['alasan_status'] ? ': ' . $r['alasan_status'] : '') . '.';
-            }
-            if ($s = sanksi_pada(sanksi_wbp($conn, (int)$r['wbp_id'], $tanggal, $tanggal), $tanggal)) {
-                $r['peringatan'][] = pesan_sanksi(trim($r['nama_wbp'] . ' ' . $r['bin_binti']), $s);
-            }
+            $r['peringatan'] = peringatan_kunjungan($conn, $r['wbp_id'], trim($r['nama_wbp'] . ' ' . $r['bin_binti']), $r['status_wbp'], $r['alasan_status'], $tanggal);
             $menunggu[] = $r;
             break;
         case 'Disetujui': $disetujui[] = $r; break;
