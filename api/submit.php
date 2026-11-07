@@ -76,10 +76,13 @@ if ($kesalahan) {
 $jumlah = 1 + count($pengikut);
 $file_tersimpan = [];
 $lock = false;
+pastikan_kolom_pendaftaran($conn);
 
 try {
     $dokumen_ketua = simpan_dokumen($_FILES['dokumen_ketua'] ?? []);
     $file_tersimpan[] = $dokumen_ketua;
+    $foto_ketua = simpan_dokumen($_FILES['foto_ketua'] ?? [], true);
+    $file_tersimpan[] = $foto_ketua;
     foreach ($pengikut as $k => $p) {
         $file = [];
         foreach (['name', 'type', 'tmp_name', 'error', 'size'] as $atribut) {
@@ -106,9 +109,9 @@ try {
     $kode = generate_kode_booking($conn);
     $conn->begin_transaction();
     $stmt = $conn->prepare('INSERT INTO pendaftaran (kode_booking, jenis_layanan, wbp_id, nama_ketua, jenis_identitas, nomor_identitas,
-        dokumen_file, alamat, whatsapp, hubungan, jumlah_pengunjung, tanggal_kunjungan, sesi) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-    $stmt->bind_param('ssisssssssisi', $kode, $jenis_layanan, $wbp_id, $nama, $jenis_identitas, $nomor_identitas,
-        $dokumen_ketua, $alamat, $whatsapp, $hubungan, $jumlah, $tanggal, $sesi);
+        dokumen_file, foto_file, alamat, whatsapp, hubungan, jumlah_pengunjung, tanggal_kunjungan, sesi) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $stmt->bind_param('ssissssssssisi', $kode, $jenis_layanan, $wbp_id, $nama, $jenis_identitas, $nomor_identitas,
+        $dokumen_ketua, $foto_ketua, $alamat, $whatsapp, $hubungan, $jumlah, $tanggal, $sesi);
     $stmt->execute();
     $pendaftaran_id = $conn->insert_id;
 

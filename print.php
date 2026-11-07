@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/config.php';
-pastikan_kolom_checkin($conn);
+pastikan_kolom_pendaftaran($conn);
 
 $kode = strtoupper(trim($_GET['kode'] ?? ''));
 $antrian = isset($_GET['antrian']);
@@ -24,7 +24,8 @@ $stmt->bind_param('i', $d['id']);
 $stmt->execute();
 $pengikut = array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'nama');
 
-$ada_foto = (bool)preg_match('/\.(jpg|png)$/', $d['dokumen_file']) && is_file(UPLOAD_DIR . $d['dokumen_file']);
+$berkas_foto = $d['foto_file'] !== '' ? $d['foto_file'] : $d['dokumen_file'];
+$ada_foto = (bool)preg_match('/\.(jpg|png)$/', $berkas_foto) && is_file(UPLOAD_DIR . $berkas_foto);
 $judul_halaman = ($antrian ? 'Bukti Check-in ' : 'Bukti Pendaftaran ') . $kode;
 $halaman_aktif = 'cek';
 $baris = function ($label, $nilai) {
@@ -77,7 +78,7 @@ require __DIR__ . '/includes/header.php';
           <?php endif; ?>
         </div>
         <?php if ($ada_foto): ?>
-          <img src="foto.php?kode=<?= urlencode($d['kode_booking']) ?>" alt="Foto identitas" style="width:30mm;height:40mm;object-fit:cover" class="shrink-0">
+          <img src="foto.php?kode=<?= urlencode($d['kode_booking']) ?>" alt="Foto identitas" style="width:30mm;height:40mm;object-fit:cover;object-position:center top" class="shrink-0">
         <?php else: ?>
           <div style="width:30mm;height:40mm" class="shrink-0 bg-surface-container flex items-center justify-center text-label-sm text-on-surface-variant text-center px-1">Foto tidak tersedia</div>
         <?php endif; ?>

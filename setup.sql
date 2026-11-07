@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS pendaftaran (
     jenis_identitas ENUM('KTP', 'Kartu Pelajar', 'SIM', 'Paspor') NOT NULL,
     nomor_identitas VARCHAR(30) NOT NULL,
     dokumen_file VARCHAR(64) NOT NULL,
+    foto_file VARCHAR(64) NOT NULL DEFAULT '',
     alamat VARCHAR(255) NOT NULL,
     whatsapp VARCHAR(15) NOT NULL,
     hubungan VARCHAR(30) NOT NULL,

@@ -7,10 +7,12 @@ if ($kode === '' || !boleh_lihat_bukti_checkin($kode)) {
     exit;
 }
 
-$stmt = $conn->prepare('SELECT dokumen_file FROM pendaftaran WHERE kode_booking = ?');
+pastikan_kolom_pendaftaran($conn);
+$stmt = $conn->prepare('SELECT foto_file, dokumen_file FROM pendaftaran WHERE kode_booking = ?');
 $stmt->bind_param('s', $kode);
 $stmt->execute();
-$nama = $stmt->get_result()->fetch_row()[0] ?? '';
+$baris = $stmt->get_result()->fetch_row() ?: ['', ''];
+$nama = $baris[0] !== '' ? $baris[0] : $baris[1]; // pendaftaran lama belum punya pas foto
 if (!preg_match('/^[a-f0-9]{32}\.(jpg|png)$/', $nama, $m) || !is_file(UPLOAD_DIR . $nama)) {
     http_response_code(404);
     exit;

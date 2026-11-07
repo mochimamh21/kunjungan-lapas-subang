@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../config.php';
-pastikan_kolom_checkin($conn);
+pastikan_kolom_pendaftaran($conn);
 
 function data_checkin(array $d) {
     return [

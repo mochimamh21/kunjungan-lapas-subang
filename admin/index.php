@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../config.php';
 wajib_login_petugas();
+pastikan_kolom_pendaftaran($conn);
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     hapus_dokumen_kedaluwarsa_harian($conn);
 }
@@ -27,6 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $kode = array_column($conn->query("SELECT kode_booking FROM pendaftaran WHERE id IN ($daftar_id)")->fetch_all(MYSQLI_ASSOC), 'kode_booking');
     $berkas = array_merge(
         array_column($conn->query("SELECT dokumen_file FROM pendaftaran WHERE id IN ($daftar_id)")->fetch_all(MYSQLI_ASSOC), 'dokumen_file'),
+        array_column($conn->query("SELECT foto_file FROM pendaftaran WHERE id IN ($daftar_id)")->fetch_all(MYSQLI_ASSOC), 'foto_file'),
         array_column($conn->query("SELECT dokumen_file FROM pengikut WHERE pendaftaran_id IN ($daftar_id)")->fetch_all(MYSQLI_ASSOC), 'dokumen_file')
     );
     $conn->query("DELETE FROM pendaftaran WHERE id IN ($daftar_id)"); // pengikut ikut terhapus (ON DELETE CASCADE)
@@ -221,7 +223,7 @@ $tab = 'px-4 py-2 rounded-lg text-label-lg inline-flex items-center gap-1.5';
       </summary>
       <div class="border-t border-surface-container p-4 grid md:grid-cols-2 gap-4 text-body-md">
         <div class="space-y-1">
-          <p><span class="text-on-surface-variant">Identitas:</span> <?= e($d['jenis_identitas']) ?> <span class="tabular"><?= e($d['nomor_identitas']) ?></span> — <?php if ($d['dokumen_file'] !== ''): ?><a class="text-primary underline" target="_blank" href="<?= e($dok($d['dokumen_file'])) ?>">lihat berkas</a><?php else: ?><span class="text-outline">berkas dihapus (lewat <?= DOKUMEN_RETENSI_HARI ?> hari)</span><?php endif; ?></p>
+          <p><span class="text-on-surface-variant">Identitas:</span> <?= e($d['jenis_identitas']) ?> <span class="tabular"><?= e($d['nomor_identitas']) ?></span> — <?php if ($d['dokumen_file'] !== ''): ?><a class="text-primary underline" target="_blank" href="<?= e($dok($d['dokumen_file'])) ?>">lihat berkas</a><?php else: ?><span class="text-outline">berkas dihapus (lewat <?= DOKUMEN_RETENSI_HARI ?> hari)</span><?php endif; ?><?php if ($d['foto_file'] !== ''): ?> • <a class="text-primary underline" target="_blank" href="<?= e($dok($d['foto_file'])) ?>">lihat pas foto</a><?php endif; ?></p>
           <p><span class="text-on-surface-variant">WhatsApp:</span> <a class="text-primary underline tabular" target="_blank" rel="noopener" href="https://wa.me/62<?= e(substr($d['whatsapp'], 1)) ?>"><?= e($d['whatsapp']) ?></a></p>
           <p><span class="text-on-surface-variant">Alamat:</span> <?= e($d['alamat']) ?></p>
           <p class="text-body-sm text-outline">Didaftarkan <?= e(date('d/m/Y H:i', strtotime($d['created_at']))) ?> WIB</p>

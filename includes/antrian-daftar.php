@@ -18,12 +18,16 @@ $alasan_baku = ['Dokumen identitas tidak sesuai / tidak asli', 'Foto tidak sesua
     <?php foreach ($menunggu as $m): ?>
       <article class="rounded-2xl border-2 border-secondary-fixed-dim bg-white p-4 grid md:grid-cols-[96px_1fr_260px] gap-4">
         <div>
-          <?php if (preg_match('/\.(jpg|png)$/', $m['dokumen_file'])): ?>
-            <a href="<?= e($dok($m['dokumen_file'])) ?>" target="_blank"><img src="<?= e($dok($m['dokumen_file'])) ?>" alt="Foto identitas <?= e($m['nama_ketua']) ?>" class="w-24 h-32 object-cover rounded-lg border border-surface-container-high"></a>
-          <?php elseif ($m['dokumen_file'] !== ''): ?>
-            <a href="<?= e($dok($m['dokumen_file'])) ?>" target="_blank" class="w-24 h-32 rounded-lg bg-surface-container flex items-center justify-center text-label-sm text-primary underline text-center">Buka berkas PDF</a>
+          <?php $berkas_foto = $m['foto_file'] !== '' ? $m['foto_file'] : $m['dokumen_file']; ?>
+          <?php if (preg_match('/\.(jpg|png)$/', $berkas_foto)): ?>
+            <a href="<?= e($dok($berkas_foto)) ?>" target="_blank"><img src="<?= e($dok($berkas_foto)) ?>" alt="Foto <?= e($m['nama_ketua']) ?>" class="w-24 h-32 object-cover object-top rounded-lg border border-surface-container-high"></a>
+          <?php elseif ($berkas_foto !== ''): ?>
+            <a href="<?= e($dok($berkas_foto)) ?>" target="_blank" class="w-24 h-32 rounded-lg bg-surface-container flex items-center justify-center text-label-sm text-primary underline text-center">Buka berkas PDF</a>
           <?php else: ?>
             <div class="w-24 h-32 rounded-lg bg-surface-container flex items-center justify-center text-label-sm text-on-surface-variant text-center px-1">Berkas sudah dihapus</div>
+          <?php endif; ?>
+          <?php if ($m['foto_file'] !== '' && $m['dokumen_file'] !== ''): ?>
+            <a href="<?= e($dok($m['dokumen_file'])) ?>" target="_blank" class="mt-1 block text-center text-label-sm text-primary underline">Lihat KTP</a>
           <?php endif; ?>
         </div>
         <div class="min-w-0 text-body-sm space-y-0.5">

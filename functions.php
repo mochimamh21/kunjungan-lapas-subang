@@ -12,6 +12,7 @@ const ALASAN_ADAPTASI = 'Masa penyesuaian WBP baru pindahan (Mapenaling)';
 const DOKUMEN_RETENSI_HARI = 365;
 const DOKUMEN_SISI_MAKS = 1600;
 const DOKUMEN_MUTU_JPEG = 80;
+const FOTO_SISI_MAKS = 800;
 const KUOTA_PER_SESI = 10;
 const MAKS_ROMBONGAN = 5;
 const BATAS_HARI_PENDAFTARAN = 14;
@@ -299,19 +300,21 @@ function normalisasi_whatsapp($nomor) {
 }
 
 // Disimpan di luar akses publik (uploads/.htaccess menolak semua request).
-function simpan_dokumen(array $file) {
+// $pas_foto = true: hanya JPG/PNG, dipotong 3:4 dan diperkecil (foto wajah untuk bukti).
+function simpan_dokumen(array $file, $pas_foto = false) {
+    $nama_berkas = $pas_foto ? 'Pas foto pengunjung utama' : 'Foto/berkas identitas';
     if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-        throw new RuntimeException('Foto/berkas identitas wajib diunggah.');
+        throw new RuntimeException("$nama_berkas wajib diunggah.");
     }
     if ($file['size'] > MAKS_UKURAN_FILE) {
         throw new RuntimeException('Ukuran berkas maksimal 2 MB.');
     }
     $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
-    if (!isset(TIPE_FILE_DIIZINKAN[$mime])) {
-        throw new RuntimeException('Berkas harus berformat JPG, PNG, atau PDF.');
+    if (!isset(TIPE_FILE_DIIZINKAN[$mime]) || ($pas_foto && $mime === 'application/pdf')) {
+        throw new RuntimeException($pas_foto ? 'Pas foto harus berformat JPG atau PNG.' : 'Berkas harus berformat JPG, PNG, atau PDF.');
     }
     $dasar = bin2hex(random_bytes(16));
-    if ($mime !== 'application/pdf' && kompres_gambar($file['tmp_name'], $mime, UPLOAD_DIR . $dasar . '.jpg')) {
+    if ($mime !== 'application/pdf' && kompres_gambar($file['tmp_name'], $mime, UPLOAD_DIR . $dasar . '.jpg', $pas_foto)) {
         return $dasar . '.jpg';
     }
     $nama = $dasar . '.' . TIPE_FILE_DIIZINKAN[$mime];
@@ -322,7 +325,7 @@ function simpan_dokumen(array $file) {
 }
 
 // Mengecilkan foto identitas (sisi terpanjang maks DOKUMEN_SISI_MAKS, JPEG). false = simpan berkas asli.
-function kompres_gambar($sumber, $mime, $tujuan) {
+function kompres_gambar($sumber, $mime, $tujuan, $pas_foto = false) {
     if (!function_exists('imagecreatefromjpeg') || !function_exists('imagejpeg')) return false;
     $info = @getimagesize($sumber);
     if (!$info || $info[0] * $info[1] > 16000000) return false;
@@ -340,15 +343,28 @@ function kompres_gambar($sumber, $mime, $tujuan) {
     }
     $w = imagesx($img);
     $h = imagesy($img);
-    $skala = min(1, DOKUMEN_SISI_MAKS / max($w, $h));
+    // Pas foto: potong ke rasio 3:4 (wajah biasanya di bagian atas, jadi pemotongan tinggi condong ke atas).
+    $sx = $sy = 0;
+    if ($pas_foto) {
+        if ($w * 4 > $h * 3) {
+            $lebar_potong = (int)round($h * 3 / 4);
+            $sx = intdiv($w - $lebar_potong, 2);
+            $w = $lebar_potong;
+        } else {
+            $tinggi_potong = (int)round($w * 4 / 3);
+            $sy = (int)round(($h - $tinggi_potong) * 0.25);
+            $h = $tinggi_potong;
+        }
+    }
+    $skala = min(1, ($pas_foto ? FOTO_SISI_MAKS : DOKUMEN_SISI_MAKS) / max($w, $h));
     $lebar = max(1, (int)round($w * $skala));
     $tinggi = max(1, (int)round($h * $skala));
     $kanvas = imagecreatetruecolor($lebar, $tinggi);
     imagefill($kanvas, 0, 0, imagecolorallocate($kanvas, 255, 255, 255));
-    imagecopyresampled($kanvas, $img, 0, 0, 0, 0, $lebar, $tinggi, $w, $h);
+    imagecopyresampled($kanvas, $img, 0, 0, $sx, $sy, $lebar, $tinggi, $w, $h);
     if (!imagejpeg($kanvas, $tujuan, DOKUMEN_MUTU_JPEG)) return false;
 
-    if ($mime === 'image/jpeg' && $skala === 1 && !$diputar && filesize($tujuan) >= filesize($sumber)) {
+    if (!$pas_foto && $mime === 'image/jpeg' && $skala === 1 && !$diputar && filesize($tujuan) >= filesize($sumber)) {
         @unlink($tujuan);
         return false;
     }
@@ -359,25 +375,30 @@ function kompres_gambar($sumber, $mime, $tujuan) {
 function dokumen_kedaluwarsa($conn) {
     $batas = date('Y-m-d', strtotime('-' . DOKUMEN_RETENSI_HARI . ' days'));
     $hasil = [];
-    foreach (['pendaftaran' => 'SELECT id, dokumen_file FROM pendaftaran WHERE tanggal_kunjungan < ? AND dokumen_file <> \'\'',
-              'pengikut' => 'SELECT k.id, k.dokumen_file FROM pengikut k JOIN pendaftaran p ON p.id = k.pendaftaran_id WHERE p.tanggal_kunjungan < ? AND k.dokumen_file <> \'\''] as $tabel => $sql) {
+    $sumber = [
+        ['pendaftaran', 'dokumen_file', 'SELECT id, dokumen_file AS berkas FROM pendaftaran WHERE tanggal_kunjungan < ? AND dokumen_file <> \'\''],
+        ['pendaftaran', 'foto_file', 'SELECT id, foto_file AS berkas FROM pendaftaran WHERE tanggal_kunjungan < ? AND foto_file <> \'\''],
+        ['pengikut', 'dokumen_file', 'SELECT k.id, k.dokumen_file AS berkas FROM pengikut k JOIN pendaftaran p ON p.id = k.pendaftaran_id WHERE p.tanggal_kunjungan < ? AND k.dokumen_file <> \'\''],
+    ];
+    foreach ($sumber as [$tabel, $kolom, $sql]) {
         $stmt = $conn->prepare($sql);
         $stmt->bind_param('s', $batas);
         $stmt->execute();
         foreach ($stmt->get_result() as $r) {
-            $hasil[] = [$tabel, (int)$r['id'], $r['dokumen_file']];
+            $hasil[] = [$tabel, (int)$r['id'], $kolom, $r['berkas']];
         }
     }
     return $hasil;
 }
 
 function hapus_dokumen_kedaluwarsa($conn) {
+    pastikan_kolom_pendaftaran($conn);
     $daftar = dokumen_kedaluwarsa($conn);
-    foreach ($daftar as [$tabel, $id, $file]) {
+    foreach ($daftar as [$tabel, $id, $kolom, $file]) {
         if (preg_match('/^[a-f0-9]{32}\.(jpg|png|pdf)$/', $file)) {
             @unlink(UPLOAD_DIR . $file);
         }
-        $conn->query("UPDATE $tabel SET dokumen_file = '' WHERE id = " . (int)$id);
+        $conn->query("UPDATE $tabel SET $kolom = '' WHERE id = " . (int)$id);
     }
     return count($daftar);
 }
@@ -618,10 +639,14 @@ function pindah_blok($conn, array $ids, $blok_baru, $tanggal, $petugas, $catatan
 
 // ---------- Check-in antrian ----------
 
-// Kolom check-in ditambahkan ke tabel pendaftaran pada database yang sudah berjalan.
-function pastikan_kolom_checkin($conn) {
+// Kolom check-in dan foto_file ditambahkan ke tabel pendaftaran pada database yang sudah berjalan.
+// Jangan dipanggil di dalam transaksi (ALTER TABLE memicu commit).
+function pastikan_kolom_pendaftaran($conn) {
     static $sudah = false;
     if ($sudah) return;
+    if ($conn->query("SHOW COLUMNS FROM pendaftaran LIKE 'foto_file'")->num_rows === 0) {
+        $conn->query("ALTER TABLE pendaftaran ADD foto_file VARCHAR(64) NOT NULL DEFAULT '' AFTER dokumen_file");
+    }
     if ($conn->query("SHOW COLUMNS FROM pendaftaran LIKE 'status_checkin'")->num_rows === 0) {
         $conn->query("ALTER TABLE pendaftaran
             ADD status_checkin ENUM('Menunggu', 'Disetujui', 'Ditolak') NULL,

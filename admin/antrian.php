@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/../config.php';
 wajib_login_petugas('antrian');
-pastikan_kolom_checkin($conn);
+pastikan_kolom_pendaftaran($conn);
 
 $hari_ini = date('Y-m-d');
 $tanggal = $_GET['tanggal'] ?? $_POST['tanggal'] ?? $hari_ini;

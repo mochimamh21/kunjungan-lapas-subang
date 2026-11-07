@@ -270,6 +270,22 @@
     if (!cek.checked) berkas.value = '';
   });
 
+  // Pratinjau pas foto agar pengunjung bisa memastikan fotonya benar.
+  const inputFoto = $('foto_ketua');
+  let urlPratinjau = null;
+  inputFoto.addEventListener('change', () => {
+    if (urlPratinjau) URL.revokeObjectURL(urlPratinjau);
+    const berkas = inputFoto.files[0];
+    const gambar = $('pratinjau-foto');
+    if (!berkas || !/^image\/(jpeg|png)$/.test(berkas.type)) {
+      gambar.classList.add('hidden');
+      return;
+    }
+    urlPratinjau = URL.createObjectURL(berkas);
+    gambar.src = urlPratinjau;
+    gambar.classList.remove('hidden');
+  });
+
   // ---------- Kirim ----------
   function validasiKlien() {
     const salah = [];
@@ -281,7 +297,10 @@
     else if (!nilai('nomor_identitas')) salah.push('Nomor identitas pengunjung utama wajib diisi.');
     if (!/^(\+?62|0)8\d{8,12}$/.test(nilai('whatsapp').replace(/[\s-]/g, ''))) salah.push('Nomor WhatsApp tidak valid (contoh: 081234567890).');
     if (!$('dokumen_asli').checked) salah.push('Centang pernyataan bahwa dokumen identitas pengunjung utama adalah dokumen asli, bukan fotokopi.');
-    else if (!$('dokumen_ketua').files.length) salah.push('Unggah foto identitas pengunjung utama.');
+    else if (!$('dokumen_ketua').files.length) salah.push('Unggah foto kartu identitas pengunjung utama.');
+    const foto = $('foto_ketua').files[0];
+    if (!foto) salah.push('Unggah pas foto pengunjung utama.');
+    else if (!/^image\/(jpeg|png)$/.test(foto.type)) salah.push('Pas foto harus berformat JPG atau PNG.');
     if (nilai('alamat').length < 10) salah.push('Alamat lengkap wajib diisi.');
 
     const terlaluBesar = [...form.querySelectorAll('input[type="file"]')].some((f) => f.files[0] && f.files[0].size > 2 * 1024 * 1024);

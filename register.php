@@ -54,39 +54,49 @@ require __DIR__ . '/includes/header.php';
           <p class="text-body-sm text-on-surface-variant">Sesuai kartu identitas asli yang wajib ditunjukkan di loket.</p>
         </div>
       </div>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <div>
+      <div class="grid grid-cols-1 md:grid-cols-6 gap-4">
+        <div class="md:col-span-4">
           <label class="<?= $kelas_label ?>" for="nama_ketua">Nama Lengkap Sesuai Identitas *</label>
           <input class="<?= $kelas_input ?>" id="nama_ketua" name="nama_ketua" maxlength="100" placeholder="Nama lengkap tanpa singkatan" required>
         </div>
-        <div>
+        <div class="md:col-span-2">
           <label class="<?= $kelas_label ?>" for="hubungan">Hubungan dengan WBP *</label>
           <select class="<?= $kelas_input ?>" id="hubungan" name="hubungan" required><?= $opsi(HUBUNGAN) ?></select>
         </div>
-        <div>
+        <div class="md:col-span-2">
           <label class="<?= $kelas_label ?>" for="jenis_identitas">Jenis Identitas *</label>
           <select class="<?= $kelas_input ?>" id="jenis_identitas" name="jenis_identitas" data-nomor="nomor_identitas" required><?= $opsi(JENIS_IDENTITAS) ?></select>
         </div>
-        <div>
+        <div class="md:col-span-2">
           <label class="<?= $kelas_label ?>" for="nomor_identitas">Nomor Identitas (NIK untuk KTP) *</label>
           <input class="<?= $kelas_input ?> tabular" id="nomor_identitas" name="nomor_identitas" maxlength="30" placeholder="16 digit NIK" required>
         </div>
-        <div>
+        <div class="md:col-span-2">
           <label class="<?= $kelas_label ?>" for="whatsapp">No. WhatsApp Aktif *</label>
           <input class="<?= $kelas_input ?> tabular" id="whatsapp" name="whatsapp" inputmode="tel" maxlength="16" placeholder="081234567890" required>
         </div>
-        <div>
-          <label class="<?= $kelas_label ?>" for="dokumen_ketua">Unggah Foto Identitas *</label>
-          <label class="flex items-start gap-2 mb-2 text-body-sm text-primary cursor-pointer">
-            <input type="checkbox" id="dokumen_asli" name="dokumen_asli" value="1" class="cek-dokumen-asli mt-0.5 w-4 h-4 accent-primary" data-file="dokumen_ketua">
-            <span>Saya menyatakan dokumen yang diunggah adalah <strong>dokumen asli, bukan fotokopi</strong>.</span>
-          </label>
-          <input class="block w-full text-body-sm text-on-surface-variant file:mr-3 file:h-11 file:px-4 file:rounded-lg file:border-0 file:bg-primary file:text-white file:font-semibold border-2 border-dashed border-outline-variant rounded-lg bg-surface-bright p-1 disabled:opacity-50 disabled:cursor-not-allowed" type="file" id="dokumen_ketua" name="dokumen_ketua" accept=".jpg,.jpeg,.png,.pdf" required disabled>
-          <p class="text-body-sm text-on-surface-variant mt-1">Centang pernyataan di atas untuk membuka unggah berkas. JPG, PNG, atau PDF. Maks. 2 MB.</p>
-        </div>
-        <div class="md:col-span-2">
+        <div class="md:col-span-6">
           <label class="<?= $kelas_label ?>" for="alamat">Alamat Lengkap Sesuai Identitas *</label>
           <textarea class="<?= $kelas_input ?> h-auto py-2" id="alamat" name="alamat" rows="2" maxlength="255" placeholder="Jalan, RT/RW, Desa/Kelurahan, Kecamatan, Kabupaten/Kota" required></textarea>
+        </div>
+
+        <div class="md:col-span-3 rounded-xl border border-surface-container-high bg-surface-container-low p-4">
+          <span class="block text-label-lg text-primary font-semibold">Foto Kartu Identitas *</span>
+          <label class="flex items-start gap-2 my-2 text-label-md text-primary cursor-pointer">
+            <input type="checkbox" id="dokumen_asli" name="dokumen_asli" value="1" class="cek-dokumen-asli mt-0.5 w-4 h-4 accent-primary">
+            <span>Saya menyatakan dokumen ini <strong>asli, bukan fotokopi</strong>.</span>
+          </label>
+          <input class="block w-full text-label-md text-on-surface-variant file:mr-3 file:h-9 file:px-3 file:rounded-lg file:border-0 file:bg-primary file:text-white file:font-semibold file:text-label-md border border-dashed border-outline-variant rounded-lg bg-white p-1 disabled:opacity-50 disabled:cursor-not-allowed" type="file" id="dokumen_ketua" name="dokumen_ketua" accept=".jpg,.jpeg,.png,.pdf" required disabled aria-label="Foto kartu identitas">
+          <p class="text-label-sm text-on-surface-variant mt-1.5">Centang dulu untuk membuka unggah. JPG, PNG, atau PDF, maks. 2 MB.</p>
+        </div>
+        <div class="md:col-span-3 rounded-xl border border-surface-container-high bg-surface-container-low p-4">
+          <span class="block text-label-lg text-primary font-semibold">Pas Foto Pengunjung Utama *</span>
+          <p class="my-2 text-label-md text-on-surface-variant">Foto wajah jelas menghadap depan, tanpa topi atau kacamata hitam. Foto ini dicetak di bukti pendaftaran.</p>
+          <div class="flex items-center gap-3">
+            <input class="block flex-1 min-w-0 text-label-md text-on-surface-variant file:mr-3 file:h-9 file:px-3 file:rounded-lg file:border-0 file:bg-primary file:text-white file:font-semibold file:text-label-md border border-dashed border-outline-variant rounded-lg bg-white p-1" type="file" id="foto_ketua" name="foto_ketua" accept=".jpg,.jpeg,.png" required aria-label="Pas foto pengunjung utama">
+            <img id="pratinjau-foto" alt="Pratinjau pas foto" class="hidden w-12 h-16 object-cover object-top rounded border border-outline-variant shrink-0">
+          </div>
+          <p class="text-label-sm text-on-surface-variant mt-1.5">JPG atau PNG, maks. 2 MB.</p>
         </div>
       </div>
     </section>
