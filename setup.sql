@@ -148,3 +148,13 @@ CREATE TABLE IF NOT EXISTS lookup_blokir_log (
     waktu TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_ip_waktu (ip, waktu)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Riwayat penambahan/pengurangan hitungan kuota pesan WhatsApp (menu WhatsApp (Fonnte)).
+CREATE TABLE IF NOT EXISTS wa_kuota_log (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    perubahan INT NOT NULL,
+    saldo_akhir INT NOT NULL,
+    catatan VARCHAR(150) NOT NULL DEFAULT '',
+    oleh VARCHAR(100) NOT NULL DEFAULT '',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

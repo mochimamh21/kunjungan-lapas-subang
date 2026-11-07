@@ -9,6 +9,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     wajib_post_csrf();
     $aksi = $_POST['aksi'] ?? '';
 
+    if ($aksi === 'toggle') {
+        $kunci = $_POST['kunci'] ?? '';
+        if (!isset(PESAN_WA[$kunci])) {
+            json_response(false, 'Jenis pesan tidak dikenal.');
+        }
+        $aktif = ($_POST['aktif'] ?? '') === '1';
+        simpan_wa_aktif($conn, $kunci, $aktif);
+        [$siap, $ket] = status_kirim_wa($conn, $kunci);
+        json_response(true, 'OK', ['aktif' => $aktif, 'siap' => $siap, 'status' => $ket, 'total' => jumlah_wa_aktif($conn)]);
+    }
+
+    if ($aksi === 'kuota') {
+        $jumlah = (string)($_POST['jumlah'] ?? '');
+        $arah = $_POST['arah'] ?? '';
+        $catatan = mb_substr(trim((string)($_POST['catatan'] ?? '')), 0, 150);
+        if (!ctype_digit($jumlah) || (int)$jumlah < 1 || (int)$jumlah > 1000000) {
+            flash('Jumlah harus angka bulat 1 sampai 1.000.000.', 'gagal');
+        } elseif (!in_array($arah, ['tambah', 'kurang'], true)) {
+            flash('Pilih Tambah atau Kurangi.', 'gagal');
+        } else {
+            $selisih = $arah === 'tambah' ? (int)$jumlah : -(int)$jumlah;
+            [$ok, $pesan, $saldo] = ubah_kuota_wa($conn, $selisih, $catatan !== '' ? $catatan : ($arah === 'tambah' ? 'Penambahan manual' : 'Pengurangan manual'), $_SESSION['petugas_nama'] ?? '');
+            flash($ok ? 'Kuota ' . ($arah === 'tambah' ? 'ditambah' : 'dikurangi') . " $jumlah. Sisa sekarang: " . number_format($saldo, 0, ',', '.') . '.' : $pesan, $ok ? 'sukses' : 'gagal');
+        }
+        redirect('fonnte.php#kuota');
+    }
+
     if ($aksi === 'token') {
         $token = trim($_POST['token'] ?? '');
         if (!preg_match('/^[\x21-\x7E]{8,255}$/', $token)) {
@@ -68,8 +95,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('Nomor WhatsApp tujuan tidak valid (contoh: 081234567890).', 'gagal');
         } elseif (!isset(PESAN_WA[$kunci])) {
             flash('Pilih jenis pesan.', 'gagal');
+        } elseif (($sisa = kuota_wa($conn)) !== null && $sisa <= 0) {
+            flash('Sisa kuota pada hitungan Anda sudah 0, jadi pengiriman uji ditahan agar tidak boros. Tambah kuota dulu di bagian Kuota Pesan.', 'gagal');
         } else {
             $hasil = fonnte_kirim($token, $nomor, '[PESAN UJI] ' . isi_pesan_wa(pesan_wa($kunci), contoh_data_wa()));
+            if ($hasil['ok'] && kuota_wa($conn) !== null) {
+                ubah_kuota_wa($conn, -1, 'Pesan uji: ' . PESAN_WA[$kunci][0], $_SESSION['petugas_nama'] ?? '');
+            }
             flash($hasil['ok'] ? "Pesan uji dikirim ke $nomor. " . $hasil['keterangan'] . ' Periksa WhatsApp di nomor tersebut.' : 'Pesan uji gagal. ' . $hasil['keterangan'], $hasil['ok'] ? 'sukses' : 'gagal');
         }
         redirect('fonnte.php#uji');
@@ -78,6 +110,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $token = fonnte_token($conn);
 $contoh = contoh_data_wa();
+$kuota = kuota_wa($conn);
+$jumlah_aktif = jumlah_wa_aktif($conn);
+$riwayat_kuota = $conn->query('SELECT * FROM wa_kuota_log ORDER BY id DESC LIMIT 10')->fetch_all(MYSQLI_ASSOC);
 $judul_halaman = 'WhatsApp (Fonnte)';
 $menu_aktif = 'fonnte';
 require __DIR__ . '/../includes/admin-header.php';
@@ -86,7 +121,18 @@ $kartu = 'bg-white rounded-2xl border border-surface-container-high p-5 scroll-m
 ?>
 <div class="max-w-4xl space-y-4">
   <div class="rounded-xl bg-[#FFFBEB] border border-[#F59E0B]/40 p-4 text-body-sm text-[#92400E]">
-    <strong>Persiapan:</strong> halaman ini menyimpan API key dan isi pesan. Pengiriman otomatis (bukti pendaftaran, pengingat, dan seterusnya) <strong>belum disambungkan</strong> ke alur pendaftaran, jadi mengisi halaman ini belum mengirim pesan apa pun kecuali lewat tombol "Kirim Pesan Uji".
+    <strong>Persiapan:</strong> halaman ini menyimpan API key, isi pesan, saklar, dan hitungan kuota. Pengiriman otomatis (bukti pendaftaran, pengingat, dan seterusnya) <strong>belum disambungkan</strong> ke alur pendaftaran, jadi saklar dan kuota di bawah baru berlaku setelah penyambungan. Saat ini tidak ada pesan terkirim kecuali lewat tombol "Kirim Pesan Uji".
+  </div>
+
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+    <div class="rounded-2xl bg-white border border-surface-container-high p-4">
+      <span class="block text-label-sm text-on-surface-variant uppercase">Pesan otomatis aktif</span>
+      <span class="text-headline-sm font-extrabold text-primary tabular"><span id="ringkas-aktif"><?= $jumlah_aktif ?></span> dari <?= count(PESAN_WA) ?></span>
+    </div>
+    <a href="#kuota" class="rounded-2xl bg-white border border-surface-container-high p-4 block hover:border-secondary-fixed-dim">
+      <span class="block text-label-sm text-on-surface-variant uppercase">Sisa kuota pesan (hitungan manual)</span>
+      <span class="text-headline-sm font-extrabold tabular <?= $kuota !== null && $kuota <= 20 ? 'text-error' : 'text-primary' ?>"><?= $kuota === null ? 'belum dilacak' : number_format($kuota, 0, ',', '.') ?></span>
+    </a>
   </div>
 
   <section id="kunci" class="<?= $kartu ?> space-y-3">
@@ -114,6 +160,43 @@ $kartu = 'bg-white rounded-2xl border border-surface-container-high p-5 scroll-m
     <?php endif; ?>
   </section>
 
+  <section id="kuota" class="<?= $kartu ?> space-y-3">
+    <h2 class="text-title-lg font-bold text-primary flex items-center gap-2"><span class="material-symbols-outlined">toll</span>Kuota Pesan</h2>
+    <p class="text-body-sm text-on-surface-variant">Fonnte memotong kuota dari akun Anda sendiri. Angka di sini adalah <strong>hitungan manual</strong> supaya pemakaian terpantau dan tidak boros: tambah saat isi ulang paket, kurangi untuk koreksi. Pesan uji yang berhasil otomatis mengurangi 1. Jika sisa 0, pengiriman uji ditahan.</p>
+    <p class="text-body-sm">
+      <?php if ($kuota === null): ?>
+        <strong class="text-on-surface-variant">Belum dilacak.</strong> Pelacakan dimulai saat Anda menambah kuota pertama kali.
+      <?php else: ?>
+        <strong class="<?= $kuota <= 20 ? 'text-error' : 'text-[#065F46]' ?>">Sisa kuota: <?= number_format($kuota, 0, ',', '.') ?></strong><?= $kuota <= 20 ? ' (hampir habis)' : '' ?>
+      <?php endif; ?>
+    </p>
+    <form method="post" class="grid grid-cols-1 sm:grid-cols-[140px_minmax(0,1fr)] gap-3 items-end">
+      <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+      <input type="hidden" name="aksi" value="kuota">
+      <label class="block text-label-md">Jumlah pesan<input name="jumlah" type="number" min="1" max="1000000" step="1" required inputmode="numeric" class="<?= $input ?> tabular"></label>
+      <label class="block text-label-md">Catatan (opsional)<input name="catatan" maxlength="150" placeholder="mis. isi ulang paket 1000 pesan" class="<?= $input ?>"></label>
+      <div class="sm:col-span-2 flex flex-wrap gap-2">
+        <button name="arah" value="tambah" class="h-11 px-5 rounded-lg bg-[#059669] text-white font-bold inline-flex items-center gap-1"><span class="material-symbols-outlined text-[20px]">add</span>Tambah</button>
+        <button name="arah" value="kurang" class="h-11 px-5 rounded-lg bg-error text-white font-bold inline-flex items-center gap-1"><span class="material-symbols-outlined text-[20px]">remove</span>Kurangi</button>
+      </div>
+    </form>
+    <?php if ($riwayat_kuota): ?>
+      <div>
+        <span class="block text-label-md text-primary font-semibold mb-1">Riwayat terakhir</span>
+        <ul class="divide-y divide-surface-container text-body-sm">
+          <?php foreach ($riwayat_kuota as $r): ?>
+            <li class="py-1.5 flex flex-wrap items-baseline gap-x-3">
+              <span class="tabular font-bold min-w-[3.5rem] <?= $r['perubahan'] > 0 ? 'text-[#065F46]' : 'text-error' ?>"><?= $r['perubahan'] > 0 ? '+' : '' ?><?= (int)$r['perubahan'] ?></span>
+              <span class="min-w-0 break-words flex-1"><?= e($r['catatan']) ?></span>
+              <span class="text-on-surface-variant tabular">sisa <?= (int)$r['saldo_akhir'] ?></span>
+              <span class="text-label-sm text-outline"><?= e(date('d/m/Y H:i', strtotime($r['created_at']))) ?><?= $r['oleh'] !== '' ? ' • ' . e($r['oleh']) : '' ?></span>
+            </li>
+          <?php endforeach; ?>
+        </ul>
+      </div>
+    <?php endif; ?>
+  </section>
+
   <form id="pesan" method="post" class="<?= $kartu ?> space-y-4">
     <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
     <input type="hidden" name="aksi" value="pesan">
@@ -128,11 +211,21 @@ $kartu = 'bg-white rounded-2xl border border-surface-container-high p-5 scroll-m
       <p class="text-label-sm text-on-surface-variant mt-2"><?= implode(' • ', array_map(fn($k, $a) => e($k) . ' = ' . e($a), array_keys(PLACEHOLDER_WA), PLACEHOLDER_WA)) ?></p>
     </div>
 
-    <?php foreach (PESAN_WA as $kunci => [$label, $bawaan]): $isi = pesan_wa($kunci); ?>
+    <?php foreach (PESAN_WA as $kunci => [$label, $bawaan]): $isi = pesan_wa($kunci); $pesan_aktif = wa_aktif($kunci); [$siap, $ket_siap] = status_kirim_wa($conn, $kunci); ?>
       <div class="rounded-xl border border-surface-container-high p-4 space-y-2 blok-pesan">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-title-md font-bold text-primary"><?= e($label) ?></h3>
-          <span class="text-label-sm <?= $isi === $bawaan ? 'text-on-surface-variant' : 'text-[#92400E]' ?>"><?= $isi === $bawaan ? 'teks bawaan' : 'sudah diubah' ?></span>
+        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div class="min-w-0">
+            <h3 class="text-title-md font-bold text-primary"><?= e($label) ?></h3>
+            <span class="text-label-sm <?= $isi === $bawaan ? 'text-on-surface-variant' : 'text-[#92400E]' ?>"><?= $isi === $bawaan ? 'teks bawaan' : 'sudah diubah' ?></span>
+          </div>
+          <label class="inline-flex items-center gap-3 cursor-pointer select-none">
+            <span class="text-right leading-tight">
+              <span class="block text-label-md font-semibold <?= $pesan_aktif ? 'text-[#065F46]' : 'text-on-surface-variant' ?> teks-saklar"><?= $pesan_aktif ? 'Kirim otomatis: AKTIF' : 'Kirim otomatis: mati' ?></span>
+              <span class="block text-label-sm <?= $siap ? 'text-[#065F46]' : ($pesan_aktif ? 'text-error' : 'text-outline') ?> status-saklar"><?= e($ket_siap) ?></span>
+            </span>
+            <input type="checkbox" role="switch" class="saklar-wa sr-only peer" data-kunci="<?= e($kunci) ?>" aria-label="Kirim otomatis: <?= e($label) ?>" <?= $pesan_aktif ? 'checked' : '' ?>>
+            <span class="relative shrink-0 w-12 h-7 rounded-full bg-outline-variant peer-checked:bg-[#059669] transition-colors peer-focus-visible:ring-4 peer-focus-visible:ring-primary/30 after:content-[''] after:absolute after:top-1 after:left-1 after:w-5 after:h-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-5"></span>
+          </label>
         </div>
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
           <div>
@@ -192,6 +285,33 @@ $kartu = 'bg-white rounded-2xl border border-surface-container-high p-5 scroll-m
       area.addEventListener('input', segarkan);
       area.addEventListener('focus', function () { aktif = area; });
       segarkan();
+    });
+    var csrf = document.querySelector('#kunci input[name="csrf"]').value;
+    document.querySelectorAll('.saklar-wa').forEach(function (saklar) {
+      saklar.addEventListener('change', async function () {
+        var blok = saklar.closest('.blok-pesan');
+        var data = new FormData();
+        data.append('csrf', csrf);
+        data.append('aksi', 'toggle');
+        data.append('kunci', saklar.dataset.kunci);
+        data.append('aktif', saklar.checked ? '1' : '0');
+        saklar.disabled = true;
+        try {
+          var res = await (await fetch(location.pathname, { method: 'POST', body: data })).json();
+          if (!res.success) throw new Error(res.message);
+          var teks = blok.querySelector('.teks-saklar');
+          var status = blok.querySelector('.status-saklar');
+          teks.textContent = res.data.aktif ? 'Kirim otomatis: AKTIF' : 'Kirim otomatis: mati';
+          teks.className = 'block text-label-md font-semibold teks-saklar ' + (res.data.aktif ? 'text-[#065F46]' : 'text-on-surface-variant');
+          status.textContent = res.data.status;
+          status.className = 'block text-label-sm status-saklar ' + (res.data.siap ? 'text-[#065F46]' : (res.data.aktif ? 'text-error' : 'text-outline'));
+          document.getElementById('ringkas-aktif').textContent = res.data.total;
+        } catch (e) {
+          saklar.checked = !saklar.checked;
+          alert('Saklar gagal disimpan. Muat ulang halaman lalu coba lagi.');
+        }
+        saklar.disabled = false;
+      });
     });
     document.getElementById('daftar-kode').addEventListener('click', function (ev) {
       var tombol = ev.target.closest('[data-kode]');

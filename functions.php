@@ -95,7 +95,7 @@ function pengaturan_hari($conn) {
 
 // Struktur database dicek/diperbarui SEKALI per versi ini (penanda di sesi dan di tabel pengaturan), bukan di setiap
 // permintaan. NAIKKAN nilainya setiap menambah tabel/kolom baru agar migrasi dijalankan ulang satu kali.
-const SKEMA_VERSI = '2.5';
+const SKEMA_VERSI = '2.7';
 
 function skema_terbaru($conn, $setel = null) {
     static $ok = null;
@@ -131,6 +131,7 @@ function migrasi_skema($conn) {
             pastikan_tabel_sanksi($conn);
             pastikan_tabel_blokir($conn);
             pastikan_tabel_riwayat_blok($conn);
+            pastikan_tabel_wa_kuota_log($conn);
             $versi = SKEMA_VERSI;
             $stmt = $conn->prepare("REPLACE INTO pengaturan (kunci, nilai) VALUES ('skema_versi', ?)");
             $stmt->bind_param('s', $versi);
@@ -1129,4 +1130,86 @@ function baca_csv_unggahan(array $wajib, $kembali) {
         }
     }
     return $data;
+}
+
+// ---------- Saklar per jenis pesan WhatsApp & hitungan kuota pesan ----------
+
+function pastikan_tabel_wa_kuota_log($conn) {
+    if (skema_terbaru($conn)) return;
+    $conn->query("CREATE TABLE IF NOT EXISTS wa_kuota_log (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        perubahan INT NOT NULL,
+        saldo_akhir INT NOT NULL,
+        catatan VARCHAR(150) NOT NULL DEFAULT '',
+        oleh VARCHAR(100) NOT NULL DEFAULT '',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+
+// Saklar "kirim otomatis" per jenis pesan. Bawaan MATI agar tidak ada pesan terkirim (dan token terpakai) tanpa disengaja.
+function wa_aktif($kunci) {
+    global $conn;
+    static $cache = null;
+    if ($cache === null) {
+        $cache = [];
+        try {
+            foreach ($conn->query("SELECT kunci, nilai FROM pengaturan WHERE kunci LIKE 'wa_aktif:%'") as $row) {
+                $cache[substr($row['kunci'], 9)] = $row['nilai'] === '1';
+            }
+        } catch (mysqli_sql_exception $e) {
+            // Tabel pengaturan belum dibuat: semua saklar mati.
+        }
+    }
+    return $cache[$kunci] ?? false;
+}
+
+function simpan_wa_aktif($conn, $kunci, $aktif) {
+    pastikan_tabel_pengaturan($conn);
+    $k = 'wa_aktif:' . $kunci;
+    $nilai = $aktif ? '1' : '0';
+    $stmt = $conn->prepare('REPLACE INTO pengaturan (kunci, nilai) VALUES (?, ?)');
+    $stmt->bind_param('ss', $k, $nilai);
+    $stmt->execute();
+}
+
+function jumlah_wa_aktif($conn) {
+    return (int)$conn->query("SELECT COUNT(*) FROM pengaturan WHERE kunci LIKE 'wa_aktif:%' AND nilai = '1'")->fetch_row()[0];
+}
+
+// Sisa kuota pesan menurut hitungan manual Super Admin. null = belum mulai dilacak.
+function kuota_wa($conn) {
+    $nilai = $conn->query("SELECT nilai FROM pengaturan WHERE kunci = 'wa_kuota'")->fetch_row()[0] ?? null;
+    return $nilai === null ? null : (int)$nilai;
+}
+
+// Mengubah sisa kuota secara atomik dan mencatatnya di riwayat. Hasil: [bool ok, string pesan, int saldo].
+function ubah_kuota_wa($conn, $selisih, $catatan, $oleh) {
+    $kunci = (int)$conn->query("SELECT GET_LOCK('lapas_wa_kuota', 5)")->fetch_row()[0] === 1;
+    if (!$kunci) return [false, 'Server sedang sibuk. Coba lagi sebentar.', (int)kuota_wa($conn)];
+    try {
+        $saldo = kuota_wa($conn) ?? 0;
+        $baru = $saldo + $selisih;
+        if ($baru < 0) {
+            return [false, "Sisa kuota hanya $saldo, tidak bisa dikurangi " . abs($selisih) . '.', $saldo];
+        }
+        $stmt = $conn->prepare("REPLACE INTO pengaturan (kunci, nilai) VALUES ('wa_kuota', ?)");
+        $teks = (string)$baru;
+        $stmt->bind_param('s', $teks);
+        $stmt->execute();
+        $stmt = $conn->prepare('INSERT INTO wa_kuota_log (perubahan, saldo_akhir, catatan, oleh) VALUES (?, ?, ?, ?)');
+        $stmt->bind_param('iiss', $selisih, $baru, $catatan, $oleh);
+        $stmt->execute();
+        return [true, 'OK', $baru];
+    } finally {
+        $conn->query("SELECT RELEASE_LOCK('lapas_wa_kuota')");
+    }
+}
+
+// Apakah satu jenis pesan boleh dikirim sekarang. Hasil: [bool siap, string keterangan]. Dipakai juga oleh pengirim otomatis nanti.
+function status_kirim_wa($conn, $kunci) {
+    if (fonnte_token($conn) === '') return [false, 'API key belum diatur'];
+    if (!wa_aktif($kunci)) return [false, 'Nonaktif'];
+    $kuota = kuota_wa($conn);
+    if ($kuota !== null && $kuota <= 0) return [false, 'Kuota habis'];
+    return [true, 'Siap dikirim'];
 }
