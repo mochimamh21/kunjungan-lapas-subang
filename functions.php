@@ -700,20 +700,35 @@ function catat_checkin_gagal($conn) {
     $conn->query('DELETE FROM checkin_gagal WHERE waktu < (NOW() - INTERVAL 1 DAY)');
 }
 
-// Nomor urut per hari kunjungan, berlanjut lintas sesi, sesuai urutan persetujuan. null = sudah diputuskan petugas lain.
+// Nomor antrian per sesi: sesi 1 mulai 1, sesi 2 mulai 11, sesi 3 mulai 21, dst (blok sebesar KUOTA_PER_SESI).
+// Jika satu blok penuh (mis. layanan lain di sesi yang sama), lanjut ke nomor kosong berikutnya agar tidak kembar pada hari itu.
+function nomor_antrian_berikutnya($conn, $tanggal, $sesi) {
+    $awal = ($sesi - 1) * KUOTA_PER_SESI + 1;
+    $stmt = $conn->prepare('SELECT nomor_antrian FROM pendaftaran WHERE tanggal_kunjungan = ? AND nomor_antrian IS NOT NULL');
+    $stmt->bind_param('s', $tanggal);
+    $stmt->execute();
+    $dipakai = array_flip(array_map('intval', array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'nomor_antrian')));
+    $stmt = $conn->prepare('SELECT COALESCE(MAX(nomor_antrian), 0) FROM pendaftaran WHERE tanggal_kunjungan = ? AND sesi = ?');
+    $stmt->bind_param('si', $tanggal, $sesi);
+    $stmt->execute();
+    $nomor = max($awal, (int)$stmt->get_result()->fetch_row()[0] + 1);
+    while (isset($dipakai[$nomor])) {
+        $nomor++;
+    }
+    return $nomor;
+}
+
+// Diberikan sesuai urutan persetujuan di dalam sesinya. null = sudah diputuskan petugas lain.
 function setujui_checkin($conn, $pendaftaran_id, $petugas) {
     $lock = (int)$conn->query("SELECT GET_LOCK('lapas_antrian', 10)")->fetch_row()[0] === 1;
     if (!$lock) return null;
     try {
-        $stmt = $conn->prepare("SELECT tanggal_kunjungan FROM pendaftaran WHERE id = ? AND status_checkin = 'Menunggu'");
+        $stmt = $conn->prepare("SELECT tanggal_kunjungan, sesi FROM pendaftaran WHERE id = ? AND status_checkin = 'Menunggu'");
         $stmt->bind_param('i', $pendaftaran_id);
         $stmt->execute();
-        $tanggal = $stmt->get_result()->fetch_row()[0] ?? null;
-        if (!$tanggal) return null;
-        $stmt = $conn->prepare('SELECT COALESCE(MAX(nomor_antrian), 0) + 1 FROM pendaftaran WHERE tanggal_kunjungan = ?');
-        $stmt->bind_param('s', $tanggal);
-        $stmt->execute();
-        $nomor = (int)$stmt->get_result()->fetch_row()[0];
+        $baris = $stmt->get_result()->fetch_row();
+        if (!$baris) return null;
+        $nomor = nomor_antrian_berikutnya($conn, $baris[0], (int)$baris[1]);
         $stmt = $conn->prepare("UPDATE pendaftaran SET status_checkin = 'Disetujui', nomor_antrian = ?, waktu_putusan = NOW(), petugas_checkin = ? WHERE id = ? AND status_checkin = 'Menunggu'");
         $stmt->bind_param('isi', $nomor, $petugas, $pendaftaran_id);
         $stmt->execute();
@@ -721,41 +736,6 @@ function setujui_checkin($conn, $pendaftaran_id, $petugas) {
     } finally {
         $conn->query("SELECT RELEASE_LOCK('lapas_antrian')");
     }
-}
-
-// Sesi kiosk hanya mengenali kode yang sedang di-check-in; bukti pendaftaran tetap butuh akses biasa.
-function boleh_lihat_bukti_checkin($kode) {
-    return boleh_lihat_bukti($kode) || loket_aktif(false) || (($_SESSION['checkin_kode'] ?? '') === $kode);
-}
-
-// Membaca CSV unggahan menjadi [nomor baris => [kolom => nilai]]; berhenti dengan pesan jika berkas/header salah.
-function baca_csv_unggahan(array $wajib, $kembali) {
-    $file = $_FILES['csv']['tmp_name'] ?? '';
-    if (!$file || !is_uploaded_file($file)) {
-        flash('Pilih file CSV terlebih dahulu.', 'gagal');
-        redirect($kembali);
-    }
-    $isi = preg_replace('/^\xEF\xBB\xBF/', '', file_get_contents($file));
-    if (!mb_check_encoding($isi, 'UTF-8')) {
-        $isi = mb_convert_encoding($isi, 'UTF-8', 'Windows-1252');
-    }
-    $baris = preg_split('/\r\n|\r|\n/', $isi);
-    $pemisah = substr_count($baris[0] ?? '', ';') > substr_count($baris[0] ?? '', ',') ? ';' : ',';
-    $header = array_map(fn($h) => strtolower(trim($h)), str_getcsv(array_shift($baris), $pemisah));
-    $hilang = array_diff($wajib, $header);
-    if ($hilang) {
-        flash('Header CSV harus memuat kolom: ' . implode(', ', $wajib) . '. Kolom hilang: ' . implode(', ', $hilang), 'gagal');
-        redirect($kembali);
-    }
-    $data = [];
-    foreach ($baris as $i => $teks) {
-        if (trim($teks) === '') continue;
-        $kolom = str_getcsv($teks, $pemisah);
-        foreach ($header as $k => $nama) {
-            $data[$i + 2][$nama] = $kolom[$k] ?? '';
-        }
-    }
-    return $data;
 }
 
 // ---------- Mode petugas di layar check-in (PIN loket, tanpa login panel admin) ----------
