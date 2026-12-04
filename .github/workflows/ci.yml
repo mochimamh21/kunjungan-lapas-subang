@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Sintaks PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 8.0 = versi minimum yang didukung, 8.2 = umum di shared hosting, 8.4 = terbaru
+        php: ['8.0', '8.2', '8.4']
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Siapkan PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mysqli, gd
+          coverage: none
+
+      - name: Periksa sintaks seluruh berkas PHP
+        run: |
+          gagal=0
+          while IFS= read -r -d '' berkas; do
+            if ! keluaran=$(php -l "$berkas" 2>&1); then
+              echo "::error file=$berkas::$keluaran"
+              gagal=1
+            fi
+          done < <(git ls-files -z '*.php')
+          if [ "$gagal" -ne 0 ]; then
+            echo "Ada berkas PHP yang gagal pemeriksaan sintaks."
+            exit 1
+          fi
+          echo "Semua berkas PHP lolos pemeriksaan sintaks."
+
+  keamanan:
+    name: Jaga rahasia & data pribadi
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: config.db.php tidak boleh ikut ter-commit
+        run: |
+          if git ls-files --error-unmatch config.db.php >/dev/null 2>&1; then
+            echo "::error file=config.db.php::Berkas kredensial database ikut ter-commit. Hapus dari Git: git rm --cached config.db.php"
+            exit 1
+          fi
+          echo "config.db.php tidak ter-track."
+
+      - name: uploads/ hanya boleh memuat .gitkeep dan .htaccess
+        run: |
+          nyasar=$(git ls-files uploads/ | grep -v -E '^uploads/(\.gitkeep|\.htaccess)$' || true)
+          if [ -n "$nyasar" ]; then
+            echo "::error::Ada unggahan pengunjung yang ikut ter-commit (berisi data pribadi seperti foto KTP):"
+            echo "$nyasar"
+            exit 1
+          fi
+          echo "uploads/ bersih."
+
+      - name: Arsip rilis tidak boleh ter-commit
+        run: |
+          zip=$(git ls-files '*.zip')
+          if [ -n "$zip" ]; then
+            echo "::error::Arsip .zip ikut ter-commit:"
+            echo "$zip"
+            exit 1
+          fi
+          echo "Tidak ada arsip .zip."
+
+      - name: Tidak ada kredensial atau identitas hosting yang ter-commit
+        run: |
+          gagal=0
+
+          # Nama/user database Hostinger asli yang pernah dibersihkan dari riwayat.
+          if git grep -I -n -E 'u[0-9]{9}_' -- . >/dev/null 2>&1; then
+            echo "::error::Nama atau user database hosting asli muncul kembali di kode."
+            git grep -I -n -E 'u[0-9]{9}_' -- . || true
+            gagal=1
+          fi
+
+          # Password atau token yang diisi langsung di kode, bukan placeholder.
+          if git grep -I -n -E "(DB_PASS|api[_-]?key|token)['\"]?[[:space:]]*(,|=>|=)[[:space:]]*['\"][^'\"]{8,}" -- '*.php' \
+             | grep -v -i -E "password_database|ISI_PASSWORD|placeholder|csrf|_POST|_GET|\\$" >/dev/null 2>&1; then
+            echo "::error::Ada dugaan kredensial yang diisi langsung di kode:"
+            git grep -I -n -E "(DB_PASS|api[_-]?key|token)['\"]?[[:space:]]*(,|=>|=)[[:space:]]*['\"][^'\"]{8,}" -- '*.php' \
+              | grep -v -i -E "password_database|ISI_PASSWORD|placeholder|csrf|_POST|_GET|\\$" || true
+            gagal=1
+          fi
+
+          if [ "$gagal" -ne 0 ]; then exit 1; fi
+          echo "Tidak ditemukan kredensial yang ter-commit."

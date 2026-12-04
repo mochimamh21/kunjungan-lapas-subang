@@ -1,5 +1,7 @@
 # Sistem Pendaftaran Kunjungan — Lapas Kelas IIA Subang
 
+[![CI](https://github.com/mochimamh21/kunjungan-lapas-subang/actions/workflows/ci.yml/badge.svg)](https://github.com/mochimamh21/kunjungan-lapas-subang/actions/workflows/ci.yml)
+
 Aplikasi web untuk pendaftaran kunjungan tatap muka Warga Binaan Pemasyarakatan (WBP),
 lengkap dengan verifikasi petugas, kuota sesi, antrean loket, dan check-in di P2U.
 
@@ -124,5 +126,11 @@ setup.sql       Skema awal (13 tabel)
 
 ## Lisensi
 
-Belum ditentukan. Tanpa lisensi, hak cipta tetap pada pemilik dan pihak lain tidak
-diizinkan memakai ulang kode ini.
+Hak Cipta (c) 2025-2026 mochimamh21. Seluruh hak dilindungi.
+
+Kode ini dipublikasikan agar dapat dibaca dan ditelaah, **bukan** dengan lisensi terbuka.
+Tidak ada izin untuk memakai, menyalin, mengubah, atau menyebarkan ulang tanpa izin
+tertulis dari pemegang hak cipta. Rinciannya ada di [LICENSE](LICENSE).
+
+Aplikasi ini memproses NIK dan foto KTP. Siapa pun yang menjalankannya bertanggung jawab
+sendiri atas kepatuhan terhadap UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi.
