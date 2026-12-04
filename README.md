@@ -7,6 +7,39 @@ lengkap dengan verifikasi petugas, kuota sesi, antrean loket, dan check-in di P2
 
 Dibangun dengan PHP murni (tanpa framework) + MySQL, ditargetkan untuk shared hosting.
 
+Berjalan di **[kunjungan.lpsubang.com](https://kunjungan.lpsubang.com)**.
+
+## Tampilan
+
+Tangkapan layar diambil langsung dari situs yang berjalan. Semua kolom sengaja dibiarkan
+kosong — tidak ada data pengunjung sungguhan yang ditampilkan.
+
+### Beranda
+
+Informasi layanan, kapasitas, dan pemantauan kuota tiap sesi secara langsung.
+
+![Beranda layanan kunjungan](docs/img/01-beranda.png)
+
+### Formulir pendaftaran
+
+Empat tahap dalam satu halaman: identitas dan rombongan, pemilihan WBP, jadwal dan sesi,
+lalu pernyataan. Kode booking terbit begitu formulir dikirim.
+
+![Formulir pendaftaran kunjungan](docs/img/02-pendaftaran.png)
+
+### Cek & cetak bukti
+
+Pencarian bukti pendaftaran memakai kode booking dan nomor identitas pengunjung utama.
+
+![Halaman cek dan cetak bukti](docs/img/03-cek-status.png)
+
+### Tampilan ponsel
+
+Sebagian besar pengunjung mendaftar dari ponsel, jadi tata letaknya menyesuaikan sampai
+lebar 390 piksel.
+
+<img src="docs/img/04-mobile-pendaftaran.png" alt="Formulir pendaftaran di ponsel" width="330">
+
 ## Fitur
 
 ### Layanan publik

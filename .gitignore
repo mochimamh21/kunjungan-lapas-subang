@@ -16,8 +16,10 @@ config.db.php
 # Arsip rilis
 *.zip
 
-# Mockup desain & dokumen kerja (di luar lingkup aplikasi)
-/docs/
+# Mockup desain & dokumen kerja (di luar lingkup aplikasi).
+# docs/img dikecualikan karena memuat tangkapan layar untuk README.
+/docs/*
+!/docs/img/
 /stitch_lapas_subang_visit_system/
 /beranda-lapas.html
 /form-kunjungan.html
