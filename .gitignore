@@ -1,5 +1,33 @@
+# Kredensial database (wajib dibuat manual dari config.db.example.php)
 config.db.php
+
+# Unggahan pengunjung: foto KTP & dokumen. JANGAN pernah masuk Git.
 /uploads/*
 !/uploads/.gitkeep
 !/uploads/.htaccess
+
+# Log aplikasi
 /logs/
+
+# Logo yang diunggah lewat menu Pengaturan admin
+/assets/img/*
+!/assets/img/.gitkeep
+
+# Arsip rilis
+*.zip
+
+# Mockup desain & dokumen kerja (di luar lingkup aplikasi)
+/docs/
+/stitch_lapas_subang_visit_system/
+/beranda-lapas.html
+/form-kunjungan.html
+/form-pendaftaran.html
+/index.html
+
+# Output alat bantu
+/graphify-out/
+
+# Berkas sistem
+Thumbs.db
+desktop.ini
+.DS_Store
