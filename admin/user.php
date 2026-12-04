@@ -39,6 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->bind_param('sssss', $username, $nama, $hash, $peran, $fitur);
             try {
                 $stmt->execute();
+                catat_aksi($conn, 'petugas_tambah', "$nama ($username) sebagai $peran");
                 flash("User $nama ($username) ditambahkan sebagai $peran. Berikan username dan password awal kepada yang bersangkutan, lalu minta ia menggantinya lewat menu Akun Saya.");
             } catch (mysqli_sql_exception $e) {
                 $galat = "Username $username sudah dipakai.";
@@ -72,6 +73,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = $conn->prepare('UPDATE petugas SET nama = ?, peran = ?, aktif = ?, fitur = ? WHERE id = ?');
             $stmt->bind_param('ssisi', $nama, $peran, $aktif, $fitur, $id);
             $stmt->execute();
+            // Peran lama ikut dicatat: kenaikan hak akses adalah hal yang paling perlu bisa ditelusuri belakangan.
+            $ubahan = $target['peran'] === $peran ? $peran : $target['peran'] . ' -> ' . $peran;
+            catat_aksi($conn, 'petugas_ubah', "$nama ({$target['username']}): $ubahan, " . ($aktif ? 'aktif' : 'dinonaktifkan'));
             flash("Data user $nama disimpan" . ($aktif ? '.' : ' dan akun dinonaktifkan. Ia langsung keluar dari panel dan tidak bisa login lagi.'));
         }
         redirect('user.php');
@@ -86,6 +90,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = $conn->prepare('UPDATE petugas SET password_hash = ? WHERE id = ?');
             $stmt->bind_param('si', $hash, $id);
             $stmt->execute();
+            catat_aksi($conn, 'sandi_ubah', 'Reset password akun ' . $target['nama'] . ' (' . $target['username'] . ')');
             flash('Password ' . $target['nama'] . ' berhasil direset. Berikan password baru kepada yang bersangkutan.');
         }
         redirect('user.php');

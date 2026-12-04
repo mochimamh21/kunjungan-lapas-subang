@@ -95,7 +95,7 @@ function pengaturan_hari($conn) {
 
 // Struktur database dicek/diperbarui SEKALI per versi ini (penanda di sesi dan di tabel pengaturan), bukan di setiap
 // permintaan. NAIKKAN nilainya setiap menambah tabel/kolom baru agar migrasi dijalankan ulang satu kali.
-const SKEMA_VERSI = '2.7';
+const SKEMA_VERSI = '2.8';
 
 function skema_terbaru($conn, $setel = null) {
     static $ok = null;
@@ -132,6 +132,7 @@ function migrasi_skema($conn) {
             pastikan_tabel_blokir($conn);
             pastikan_tabel_riwayat_blok($conn);
             pastikan_tabel_wa_kuota_log($conn);
+            pastikan_tabel_admin_logs($conn);
             $versi = SKEMA_VERSI;
             $stmt = $conn->prepare("REPLACE INTO pengaturan (kunci, nilai) VALUES ('skema_versi', ?)");
             $stmt->bind_param('s', $versi);
@@ -529,6 +530,9 @@ const AKSES_PERAN = [
     'logo' => ['Super Admin'],
     'user' => ['Super Admin'],
     'fonnte' => ['Super Admin'],
+    // Jejak audit sengaja hanya untuk Super Admin: isinya memuat tindakan seluruh petugas,
+    // dan petugas yang diawasi tidak boleh bisa membaca atau menilai catatannya sendiri.
+    'log' => ['Super Admin'],
 ];
 
 // Fitur yang dapat dicentang per user (Dashboard selalu ada; Kelola User khusus Super Admin).
@@ -635,6 +639,79 @@ function flash($pesan = null, $jenis = 'sukses') {
 
 function boleh_lihat_bukti($kode) {
     return petugas_login() || in_array($kode, $_SESSION['bukti_diizinkan'] ?? [], true);
+}
+
+// ---------- Jejak audit tindakan petugas ----------
+
+// Jenis aksi yang dicatat. Kunci disimpan di kolom `aksi`, nilainya dipakai sebagai label di halaman Jejak Audit.
+// Tambahkan di sini dulu sebelum memanggil catat_aksi() dengan kunci baru.
+const AKSI_AUDIT = [
+    'login'                => 'Petugas masuk',
+    'logout'               => 'Petugas keluar',
+    'pendaftaran_terima'   => 'Pendaftaran diterima',
+    'pendaftaran_tolak'    => 'Pendaftaran ditolak',
+    'pendaftaran_hapus'    => 'Pendaftaran dihapus',
+    'wbp_simpan'           => 'Data WBP disimpan',
+    'wbp_hapus'            => 'Data WBP dihapus',
+    'wbp_impor'            => 'Data WBP diimpor dari CSV',
+    'blok_pindah'          => 'WBP dipindah blok',
+    'sanksi_simpan'        => 'Sanksi WBP disimpan',
+    'sanksi_hapus'         => 'Sanksi WBP dihapus',
+    'blokir_tambah'        => 'Pengunjung diblokir',
+    'blokir_hapus'         => 'Blokir pengunjung dicabut',
+    'jadwal_ubah'          => 'Jadwal kunjungan diubah',
+    'hari_layanan_ubah'    => 'Hari layanan diubah',
+    'situs_ubah'           => 'Pengaturan situs diubah',
+    'logo_ubah'            => 'Logo situs diubah',
+    'petugas_tambah'       => 'Akun petugas dibuat',
+    'petugas_ubah'         => 'Akun petugas diubah',
+    'sandi_ubah'           => 'Kata sandi diubah',
+    'fonnte_ubah'          => 'Pengaturan WhatsApp diubah',
+];
+
+function pastikan_tabel_admin_logs($conn) {
+    if (skema_terbaru($conn)) return;
+    // petugas_nama disimpan ikut (bukan hanya id) supaya jejak tetap terbaca setelah akun petugasnya dihapus.
+    $conn->query("CREATE TABLE IF NOT EXISTS admin_logs (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        petugas_id INT NULL,
+        petugas_nama VARCHAR(100) NOT NULL DEFAULT '',
+        peran VARCHAR(20) NOT NULL DEFAULT '',
+        aksi VARCHAR(50) NOT NULL,
+        ringkasan VARCHAR(255) NOT NULL DEFAULT '',
+        ip VARCHAR(45) NOT NULL DEFAULT '',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (petugas_id) REFERENCES petugas(id) ON DELETE SET NULL,
+        INDEX idx_created (created_at),
+        INDEX idx_aksi (aksi),
+        INDEX idx_petugas (petugas_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+
+// Catat satu tindakan petugas. Identitas diambil dari sesi, jadi pemanggil cukup menyebut aksi dan ringkasannya.
+// Kegagalan pencatatan TIDAK boleh menggagalkan tindakan aslinya: cukup dicatat ke log galat.
+function catat_aksi($conn, $aksi, $ringkasan = '', $petugas_id = null, $petugas_nama = null) {
+    try {
+        pastikan_tabel_admin_logs($conn);
+        $id = $petugas_id ?? ($_SESSION['petugas_id'] ?? null);
+        $id = $id === null ? null : (int)$id;
+        $nama = mb_substr((string)($petugas_nama ?? ($_SESSION['petugas_nama'] ?? '')), 0, 100);
+        $peran = mb_substr((string)($_SESSION['petugas_peran'] ?? ''), 0, 20);
+        $aksi = mb_substr((string)$aksi, 0, 50);
+        $ringkasan = mb_substr(trim((string)$ringkasan), 0, 255);
+        $ip = mb_substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
+        $stmt = $conn->prepare('INSERT INTO admin_logs (petugas_id, petugas_nama, peran, aksi, ringkasan, ip) VALUES (?, ?, ?, ?, ?, ?)');
+        $stmt->bind_param('isssss', $id, $nama, $peran, $aksi, $ringkasan, $ip);
+        $stmt->execute();
+        return true;
+    } catch (Throwable $e) {
+        log_error('Gagal mencatat jejak audit (' . $aksi . '): ' . $e->getMessage());
+        return false;
+    }
+}
+
+function label_aksi($aksi) {
+    return AKSI_AUDIT[$aksi] ?? $aksi;
 }
 
 // ---------- Riwayat pindah blok & masa penyesuaian Mapenaling ----------
@@ -791,7 +868,7 @@ function setujui_checkin($conn, $pendaftaran_id, $petugas) {
     $lock = (int)$conn->query("SELECT GET_LOCK('lapas_antrian', 10)")->fetch_row()[0] === 1;
     if (!$lock) return null;
     try {
-        $stmt = $conn->prepare("SELECT tanggal_kunjungan, sesi FROM pendaftaran WHERE id = ? AND status_checkin = 'Menunggu'");
+        $stmt = $conn->prepare("SELECT tanggal_kunjungan, sesi, kode_booking FROM pendaftaran WHERE id = ? AND status_checkin = 'Menunggu'");
         $stmt->bind_param('i', $pendaftaran_id);
         $stmt->execute();
         $baris = $stmt->get_result()->fetch_row();
@@ -800,7 +877,10 @@ function setujui_checkin($conn, $pendaftaran_id, $petugas) {
         $stmt = $conn->prepare("UPDATE pendaftaran SET status_checkin = 'Disetujui', nomor_antrian = ?, waktu_putusan = NOW(), petugas_checkin = ? WHERE id = ? AND status_checkin = 'Menunggu'");
         $stmt->bind_param('isi', $nomor, $petugas, $pendaftaran_id);
         $stmt->execute();
-        return $stmt->affected_rows ? $nomor : null;
+        if (!$stmt->affected_rows) return null;
+        // Dicatat di sini, bukan di pemanggil, agar keputusan dari panel admin maupun mode loket kiosk sama-sama terekam.
+        catat_aksi($conn, 'pendaftaran_terima', $baris[2] . ' - antrian nomor ' . $nomor, null, $petugas);
+        return $nomor;
     } finally {
         $conn->query("SELECT RELEASE_LOCK('lapas_antrian')");
     }
@@ -854,7 +934,15 @@ function tolak_checkin($conn, $pendaftaran_id, $alasan, $petugas) {
     $stmt = $conn->prepare("UPDATE pendaftaran SET status_checkin = 'Ditolak', alasan_tolak = ?, waktu_putusan = NOW(), petugas_checkin = ? WHERE id = ? AND status_checkin = 'Menunggu'");
     $stmt->bind_param('ssi', $alasan, $petugas, $pendaftaran_id);
     $stmt->execute();
-    return $stmt->affected_rows > 0;
+    if (!$stmt->affected_rows) return false;
+    // Penolakan adalah keputusan yang paling mungkin diadukan, jadi alasannya ikut disimpan di jejak audit.
+    $kode = '';
+    $cari = $conn->prepare('SELECT kode_booking FROM pendaftaran WHERE id = ?');
+    $cari->bind_param('i', $pendaftaran_id);
+    $cari->execute();
+    if ($b = $cari->get_result()->fetch_row()) $kode = $b[0];
+    catat_aksi($conn, 'pendaftaran_tolak', $kode . ' - alasan: ' . $alasan, null, $petugas);
+    return true;
 }
 
 // Hal yang perlu diperhatikan petugas sebelum menyetujui: status WBP dan sanksi pada tanggal kunjungan.

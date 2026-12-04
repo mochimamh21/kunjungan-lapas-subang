@@ -158,3 +158,20 @@ CREATE TABLE IF NOT EXISTS wa_kuota_log (
     oleh VARCHAR(100) NOT NULL DEFAULT '',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Jejak audit tindakan petugas (menu Jejak Audit, khusus Super Admin).
+-- petugas_nama ikut disimpan agar catatan tetap terbaca setelah akun petugasnya dihapus.
+CREATE TABLE IF NOT EXISTS admin_logs (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    petugas_id INT NULL,
+    petugas_nama VARCHAR(100) NOT NULL DEFAULT '',
+    peran VARCHAR(20) NOT NULL DEFAULT '',
+    aksi VARCHAR(50) NOT NULL,
+    ringkasan VARCHAR(255) NOT NULL DEFAULT '',
+    ip VARCHAR(45) NOT NULL DEFAULT '',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (petugas_id) REFERENCES petugas(id) ON DELETE SET NULL,
+    INDEX idx_created (created_at),
+    INDEX idx_aksi (aksi),
+    INDEX idx_petugas (petugas_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

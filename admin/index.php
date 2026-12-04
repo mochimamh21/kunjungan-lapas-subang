@@ -37,6 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             unlink(UPLOAD_DIR . $nama_berkas);
         }
     }
+    catat_aksi($conn, 'pendaftaran_hapus', count($kode) . ' pendaftaran: ' . implode(', ', $kode));
     flash(count($kode) . ' pendaftaran dihapus: ' . implode(', ', $kode) . '. Kuota sesinya sudah kembali tersedia.');
     redirect($kembali);
 }

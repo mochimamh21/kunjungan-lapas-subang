@@ -28,6 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('Pilih WBP yang dipindahkan, atau isi blok asal untuk memindahkan seluruh penghuninya.', 'gagal');
     } else {
         $hasil = pindah_blok($conn, $ids, $blok_baru, $tanggal, $_SESSION['petugas_nama'] ?? '', $catatan, !empty($_POST['adaptasi']));
+        catat_aksi($conn, 'blok_pindah', $hasil['dipindah'] . " WBP ke blok $blok_baru (" . $tanggal . ')');
         $pesan = $hasil['dipindah'] . " WBP dipindahkan ke blok $blok_baru.";
         if ($hasil['sama']) $pesan .= ' ' . $hasil['sama'] . ' WBP sudah berada di blok tersebut (dilewati).';
         if ($hasil['adaptasi']) {

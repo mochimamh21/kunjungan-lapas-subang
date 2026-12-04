@@ -39,9 +39,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($aksi === 'hapus') {
         $id = (int)($_POST['id'] ?? 0);
+        // Identitas sasaran dibaca sebelum dihapus, agar jejak audit tetap menyebut siapa yang dicabut blokirnya.
+        $cari = $conn->prepare('SELECT nama, nomor_identitas FROM blokir_pengunjung WHERE id = ?');
+        $cari->bind_param('i', $id);
+        $cari->execute();
+        $sasaran = $cari->get_result()->fetch_assoc();
         $stmt = $conn->prepare('DELETE FROM blokir_pengunjung WHERE id = ?');
         $stmt->bind_param('i', $id);
         $stmt->execute();
+        if ($sasaran) {
+            catat_aksi($conn, 'blokir_hapus', $sasaran['nama'] . ' (' . samarkan_nomor($sasaran['nomor_identitas']) . ')');
+        }
         flash('Blokir dicabut. Nomor identitas tersebut dapat mendaftar kembali.');
         redirect('blokir.php');
     }
@@ -76,6 +84,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->bind_param('ssssss', $nomor, $nama, $alasan, $mulai, $selesai, $petugas);
         }
         $stmt->execute();
+        // Nomor identitas disamarkan di jejak audit: tabel blokir sudah menyimpan yang asli, jadi NIK utuh
+        // tidak perlu digandakan ke tabel lain.
+        catat_aksi($conn, 'blokir_tambah', ($aksi === 'ubah' ? 'Ubah blokir ' : 'Blokir ') . $nama . ' (' . samarkan_nomor($nomor) . ') - ' . $alasan);
         $pesan = "Blokir $nama (" . samarkan_nomor($nomor) . ') disimpan: ' . ($permanen ? 'sejak ' . tanggal_indo($mulai) . ' tanpa batas waktu' : tanggal_indo($mulai) . ' s.d. ' . tanggal_indo($selesai)) . '.';
         $terdampak = pendaftaran_terdampak($conn, $nomor, $mulai, $selesai);
         flash($pesan . ringkas_terdampak($terdampak), $terdampak ? 'gagal' : 'sukses');

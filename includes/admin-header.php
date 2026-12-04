@@ -11,6 +11,7 @@ $menu = [
     'fonnte' => ['WhatsApp (Fonnte)', 'fonnte.php', 'chat', 'fonnte'],
     'pengaturan' => ['Pengaturan Situs', 'pengaturan.php', 'tune', 'logo'],
     'user' => ['Kelola User', 'user.php', 'manage_accounts', 'user'],
+    'log' => ['Jejak Audit', 'log.php', 'history', 'log'],
 ];
 $menu = array_filter($menu, fn($m) => boleh_akses($m[3]));
 $flash = flash();

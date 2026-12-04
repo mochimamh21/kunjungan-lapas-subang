@@ -185,6 +185,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
         $conn->commit();
+        catat_aksi($conn, 'wbp_impor', "$baru baru, $ubah diperbarui, $sama tidak berubah");
         $pesan = "Import selesai: $baru WBP baru, $ubah diperbarui, $sama tidak berubah.";
         if ($adaptasi) {
             $pesan .= "\n$adaptasi WBP masuk " . BLOK_ADAPTASI . ' dan otomatis tidak dapat dikunjungi ' . MASA_ADAPTASI_HARI . ' hari (bisa dicabut di menu Sanksi WBP).';
@@ -275,6 +276,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($tindakan === 'hapus') {
             [$pesan, $jenis] = hapus_wbp($conn, $ids);
+            if ($jenis !== 'gagal') catat_aksi($conn, 'wbp_hapus', count($ids) . ' data WBP dihapus');
             flash($pesan, $jenis);
         } elseif ($tindakan === 'status') {
             $status = cocokkan_pilihan($_POST['status_baru'] ?? '', STATUS_WBP);
@@ -287,6 +289,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt = $conn->prepare("UPDATE wbp SET status = ?, alasan_status = ? WHERE id IN ($daftar_id)");
                 $stmt->bind_param('ss', $status, $alasan);
                 $stmt->execute();
+                catat_aksi($conn, 'wbp_simpan', "$n WBP menjadi status $status" . ($alasan ? " - $alasan" : ''));
                 flash("$n WBP diubah statusnya menjadi $status" . ($alasan ? " (alasan: $alasan)" : '') . '.');
             }
         } elseif ($tindakan === 'kategori') {

@@ -23,6 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach ($baru as $grup => $hari) {
                 $ringkas[] = "$grup: " . label_hari($hari);
             }
+            catat_aksi($conn, 'hari_layanan_ubah', implode('; ', $ringkas));
             flash("Hari layanan rutin disimpan dan langsung berlaku di kalender pendaftaran.\n" . implode("\n", $ringkas)
                 . "\nPendaftaran yang sudah ada tetap berlaku walaupun harinya diubah.");
         }
@@ -30,6 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if (($_POST['aksi'] ?? '') === 'hapus') {
         $id = (int)($_POST['id'] ?? 0);
+        catat_aksi($conn, 'jadwal_ubah', 'Penutupan jadwal dihapus (id ' . (int)($_POST['id'] ?? 0) . ')');
         $stmt = $conn->prepare('DELETE FROM jadwal_tutup WHERE id = ?');
         $stmt->bind_param('i', $id);
         $stmt->execute();
@@ -51,6 +53,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt = $conn->prepare('INSERT INTO jadwal_tutup (tanggal, sesi, jenis_layanan, alasan) VALUES (?, ?, ?, ?)');
         $stmt->bind_param('siss', $tanggal, $sesi, $jenis, $alasan);
         $stmt->execute();
+        catat_aksi($conn, 'jadwal_ubah', 'Tutup ' . $tanggal
+            . ($sesi !== null ? " sesi $sesi" : ' (seharian)')
+            . ($jenis !== null ? " - $jenis" : '') . ' - ' . $alasan);
 
         $sql = 'SELECT COUNT(*), COALESCE(SUM(jumlah_pengunjung), 0) FROM pendaftaran WHERE tanggal_kunjungan = ?';
         $types = 's';

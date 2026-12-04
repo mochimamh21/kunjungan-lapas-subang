@@ -77,6 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $conn->commit();
 
+        catat_aksi($conn, 'sanksi_simpan', "Import CSV: $disimpan sanksi ditambahkan");
         $pesan = "Import sanksi selesai: $disimpan sanksi ditambahkan" . ($kembar ? ", $kembar dilewati karena sudah tercatat" : '') . '.';
         if ($tidak_ada) $pesan .= "\n" . count($tidak_ada) . " WBP tidak ditemukan:\n" . implode("\n", array_slice($tidak_ada, 0, 10)) . (count($tidak_ada) > 10 ? "\n..." : '');
         if ($salah) $pesan .= "\n" . count($salah) . " baris dilewati:\n" . implode("\n", array_slice($salah, 0, 10)) . (count($salah) > 10 ? "\n..." : '');
@@ -94,6 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt = $conn->prepare('DELETE FROM sanksi_wbp WHERE id = ?');
         $stmt->bind_param('i', $id);
         $stmt->execute();
+        catat_aksi($conn, 'sanksi_hapus', 'Sanksi id ' . $id . ' dicabut');
         flash('Sanksi dicabut. WBP tersebut sudah dapat dikunjungi kembali.');
         redirect('larangan.php');
     }
@@ -163,6 +165,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $bentrok = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 
         $nama = trim($wbp['nama_wbp'] . ' ' . $wbp['bin_binti']);
+        catat_aksi($conn, 'sanksi_simpan', $nama . ': ' . $mulai . ' s.d. ' . $selesai . ' - ' . $alasan);
         $pesan = 'Sanksi a.n ' . $nama . ' disimpan: tidak dapat dikunjungi ' . tanggal_indo($mulai) . ' s.d. ' . tanggal_indo($selesai) . '.';
         if ($bentrok) {
             $pesan .= "\nPerhatian: sudah ada " . count($bentrok) . " pendaftaran kunjungan ke WBP ini dalam masa sanksi:\n"

@@ -27,6 +27,8 @@ Dibangun dengan PHP murni (tanpa framework) + MySQL, ditargetkan untuk shared ho
 - **Notifikasi WhatsApp** (`fonnte.php`) — integrasi Fonnte, template pesan, saklar per pesan, kuota kirim.
 - **Pengaturan situs** (`pengaturan.php`) — logo, identitas, dan konten yang bisa diubah petugas.
 - **Akun petugas** (`user.php`, `akun.php`) — pengguna, peran, dan ganti sandi sendiri.
+- **Jejak audit** (`log.php`) — riwayat tindakan petugas dengan penyaring jenis tindakan,
+  petugas, dan rentang tanggal. Khusus Super Admin.
 
 ## Kebutuhan server
 
@@ -89,13 +91,21 @@ Yang sudah diterapkan:
   dan `dokumen-sanksi.php` setelah pemeriksaan hak akses.
 - `.htaccess` root menolak akses ke `.git`, `logs`, `includes`, `tools`, serta berkas
   `*.sql`, `*.log`, `*.md`, `*.csv`, `config.db*.php`, dan `functions.php`.
-- Log terbatas untuk tindakan sensitif: `riwayat_blok` (mutasi blok), `lookup_blokir_log`
+- **Jejak audit** (`admin_logs`) untuk 21 jenis tindakan petugas: keputusan terima/tolak
+  pendaftaran beserta alasannya, pemblokiran pengunjung, sanksi WBP, mutasi blok, perubahan
+  akun dan peran, perubahan pengaturan situs, serta masuk/keluar panel. Setiap catatan memuat
+  nama petugas, peran, waktu, dan alamat IP. Dibaca lewat menu **Jejak Audit** (khusus Super
+  Admin) dengan penyaring jenis tindakan, petugas, dan rentang tanggal.
+- Log terbatas untuk tindakan sensitif lain: `riwayat_blok` (mutasi blok), `lookup_blokir_log`
   (pencarian daftar cekal), `wa_kuota_log` (pengiriman WhatsApp).
 
-Belum ada:
+Dua keputusan desain pada jejak audit yang perlu diketahui:
 
-- Jejak audit menyeluruh untuk semua tindakan petugas (tabel `admin_logs` disebut di dokumen
-  rencana, tetapi belum diterapkan di skema).
+- Nama petugas disimpan ikut di barisnya, bukan hanya `petugas_id`. Kalau akun petugasnya
+  dihapus, catatan lama tetap menyebut siapa pelakunya — jejak audit yang bisa dikosongkan
+  dengan menghapus akun tidak ada gunanya.
+- Nomor identitas pengunjung disamarkan di kolom ringkasan, dan API key Fonnte tidak pernah
+  ikut dicatat; yang tersimpan hanya fakta bahwa key diganti.
 
 Catatan untuk operator:
 
@@ -115,14 +125,14 @@ tools/          cek-fungsi.php — pemeriksa fungsi sebelum rilis
 uploads/        Unggahan pengunjung (tidak masuk Git)
 config.php      Bootstrap: sesi, koneksi DB, migrasi skema
 functions.php   Pustaka fungsi bersama
-setup.sql       Skema awal (13 tabel)
+setup.sql       Skema awal (14 tabel)
 ```
 
 ## Basis data
 
-13 tabel: `petugas`, `wbp`, `pendaftaran`, `pengikut`, `pengaturan`, `sanksi_wbp`,
+14 tabel: `petugas`, `wbp`, `pendaftaran`, `pengikut`, `pengaturan`, `sanksi_wbp`,
 `login_gagal`, `jadwal_tutup`, `riwayat_blok`, `checkin_gagal`, `blokir_pengunjung`,
-`lookup_blokir_log`, `wa_kuota_log`.
+`lookup_blokir_log`, `wa_kuota_log`, `admin_logs`.
 
 ## Lisensi
 

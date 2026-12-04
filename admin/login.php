@@ -40,6 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = $conn->prepare('DELETE FROM login_gagal WHERE ip = ?');
             $stmt->bind_param('s', $ip);
             $stmt->execute();
+            catat_aksi($conn, 'login', 'Masuk sebagai ' . $petugas['username']);
             redirect('index.php');
         } else {
             $stmt = $conn->prepare('INSERT INTO login_gagal (ip) VALUES (?)');

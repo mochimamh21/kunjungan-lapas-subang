@@ -42,6 +42,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('API key tidak valid: 8-255 karakter tanpa spasi. Salin utuh dari halaman Fonnte.', 'gagal');
         } else {
             simpan_fonnte_token($conn, $token);
+            // Hanya dicatat bahwa key diganti - nilainya sendiri tidak pernah masuk jejak audit.
+            catat_aksi($conn, 'fonnte_ubah', 'API key Fonnte diganti');
             flash('API key Fonnte tersimpan. Gunakan "Kirim Pesan Uji" di bawah untuk memastikan key dan nomor perangkatnya berfungsi.');
         }
         redirect('fonnte.php#kunci');
@@ -49,6 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($aksi === 'hapus_token') {
         hapus_fonnte_token($conn);
+        catat_aksi($conn, 'fonnte_ubah', 'API key Fonnte dihapus');
         flash('API key Fonnte dihapus.');
         redirect('fonnte.php#kunci');
     }

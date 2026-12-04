@@ -42,6 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (in_array($aksi, ['reset-logo', 'reset-lokasi'], true)) {
         $nama = substr($aksi, 6);
         hapus_gambar($nama);
+        catat_aksi($conn, 'logo_ubah', GAMBAR_SITUS[$nama]['nama'] . ' dikembalikan ke bawaan');
         flash(GAMBAR_SITUS[$nama]['nama'] . ' dikembalikan ke gambar bawaan.');
         redirect('pengaturan.php#' . $nama);
     }
@@ -54,6 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('Konfirmasi PIN tidak sama.', 'gagal');
         } else {
             simpan_pin_loket($conn, $pin);
+            catat_aksi($conn, 'situs_ubah', 'PIN loket diubah');
             flash('PIN loket tersimpan. Berikan PIN ini hanya kepada petugas loket.');
         }
         redirect('pengaturan.php#pin');
@@ -64,6 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($galat) {
             flash($galat, 'gagal');
         } else {
+            catat_aksi($conn, 'logo_ubah', "Logo baru diunggah ({$dimensi[0]}x{$dimensi[1]} piksel)");
             $pesan = 'Logo baru tersimpan dan langsung dipakai di header, beranda, bukti A5, dan ikon tab browser.';
             if (abs($dimensi[0] - $dimensi[1]) > min($dimensi[0], $dimensi[1]) * 0.2) {
                 $pesan .= "\nCatatan: logo ini tidak persegi ({$dimensi[0]}×{$dimensi[1]} piksel), sehingga ikon tab dan lambang beranda akan tampak kecil.";
@@ -96,6 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash($galat, 'gagal');
         } else {
             simpan_pengaturan_situs($conn, $nilai);
+            catat_aksi($conn, 'situs_ubah', $aksi === 'kontak' ? 'Kontak & footer' : 'Lokasi & fasilitas');
             flash($aksi === 'kontak'
                 ? 'Kontak & footer disimpan. Perubahan langsung tampil di bar atas dan footer semua halaman.'
                 : 'Bagian lokasi & fasilitas di beranda disimpan.');
