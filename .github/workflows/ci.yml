@@ -19,7 +19,7 @@ jobs:
         # 8.0 = versi minimum yang didukung, 8.2 = umum di shared hosting, 8.4 = terbaru
         php: ['8.0', '8.2', '8.4']
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Siapkan PHP
         uses: shivammathur/setup-php@v2
@@ -47,7 +47,7 @@ jobs:
     name: Jaga rahasia & data pribadi
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: config.db.php tidak boleh ikut ter-commit
         run: |
